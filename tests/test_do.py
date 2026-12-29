@@ -89,6 +89,22 @@ class Deployment(unittest.TestCase):
                 do.main("destroy")
             self.cli.assert_called_once_with("droplet", "get", "44")
 
+    def test_shared_image_only_for_recorded_sibling(self):
+        sibling = dict(id=55, name="ew-other", image=dict(id=22))
+        size = dict(slug="s-2vcpu-4gb", regions=["nyc3"], memory=4096, vcpus=2,
+                    disk=80, transfer=4, price_monthly=24, available=True)
+        image = dict(id=22, name="test", status="available", type="custom", public=False,
+                     regions=["nyc3"], min_disk_size=10)
+        key = dict(id=33, public_key="ssh-ed25519 example", fingerprint="fixture")
+        managed = {("55", "ew-other")}
+        for other in (dict(sibling, id=56), dict(sibling, name="wrong"), dict(sibling, tags=[self.name])):
+            self.cli.side_effect = [[size], image, key, [other]]
+            with self.assertRaisesRegex(SystemExit, "already exists"):
+                do.main("preflight", managed=managed)
+        self.cli.side_effect = [[size], image, key, [sibling]]
+        with patch("builtins.print"):
+            do.main("preflight", managed=managed)
+
     def test_no_public_peer_with_ssh_or_shared_tag(self):
         os.environ["DO_CONFIRM"] = "open-peer-44"
         d = dict(id=44, name=self.name, tags=[self.name], region=dict(slug="nyc3"))
