@@ -45,7 +45,8 @@ package-connect:
 	version=$$(./scripts/everyware --version); \
 	dir="result-connect/$${version#everyware }"; \
 	install -Dm755 scripts/everyware "$$dir/everyware"; \
-	(cd "$$dir" && sha256sum everyware > SHA256SUMS && sha256sum -c SHA256SUMS); \
+	install -m644 LICENSE "$$dir/LICENSE"; \
+	(cd "$$dir" && sha256sum everyware LICENSE > SHA256SUMS && sha256sum -c SHA256SUMS); \
 	echo "Standalone Connect client in $$dir/"
 
 .PHONY: site site-preview site-test site-browser

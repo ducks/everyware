@@ -1,5 +1,9 @@
-<p>$status</p>
+<p><a href="https://github.com/ducks/everyware/releases/latest">Everyware Connect for Linux</a> and the <a href="https://github.com/ducks/everyware">NixOS configuration</a> are available for self-hosting. Managed enrollment is closed.</p>
 <h2>What’s running</h2>
 <p>Our pilot peer has connected to Freenet. We’ve used Everyware Connect to open the dashboard and read a River chat room in Tributary. We’ve tested device enrollment and revocation in an isolated lab.</p>
 <p>This page describes completed tests. It doesn’t monitor the current health of the peer or the wider Freenet network.</p>
 <a class="row" href="/how-it-works/">How it works →</a>
+<h2>For operators</h2>
+<p>The control plane records requests locally. The example below creates no resources. Provisioning a paid server is a separate, confirmed step.</p>
+<img class="capture" src="/assets/operator.png" alt="The operator requests a demo peer in ams3 and lists its local status as requested.">
+<p>We’ve exercised this workflow against a simulated DigitalOcean API. Review the <a href="https://github.com/ducks/everyware/blob/main/docs/control-plane.md">operator instructions</a> before provisioning.</p>

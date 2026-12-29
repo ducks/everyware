@@ -154,6 +154,7 @@ async function test(browser, baseURL) {
       for (const [name, path] of [
         ["home", "/"],
         ["pricing", "/pricing/"],
+        ["guide", "/how-it-works/"],
       ]) {
         await visit(path);
         await mode(theme);

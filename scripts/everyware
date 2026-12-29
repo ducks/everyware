@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# SPDX-License-Identifier: AGPL-3.0-only
 """Connect local apps to your Freenet peer over a private SSH tunnel."""
 import argparse
 import base64
@@ -17,7 +18,7 @@ import subprocess
 import sys
 import time
 
-VERSION = "20261229.dev.1"
+VERSION = "20261229"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "everyware"
 PROFILE = CONFIG / "config.json"
 LOCAL = "127.0.0.1"

@@ -1,4 +1,4 @@
-# Everyware prelaunch site
+# Everyware website
 
 From the repository root, use Python 3.10+ and GNU Make.
 
@@ -97,3 +97,12 @@ from completed observations.
   machine. Define backup responsibility, retention and abuse handling.
 - Review customer access and provider terms. Document the trust boundary
   and confirm the publication experiment before making any retention claim.
+
+## CLI screenshots
+
+From the repository root, after setting up the browser checks, run
+`TMPDIR="$PWD/result-site" node site/capture.cjs` to refresh the two PNGs
+in `site/assets/`. The script uses the checked-out CLI and a disposable
+profile. It runs only local commands. Check the results before committing,
+especially after a version change. The homepage screenshots for the README
+come from the day and night browser checks at 1280 pixels.

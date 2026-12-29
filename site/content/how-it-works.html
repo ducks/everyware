@@ -1,17 +1,27 @@
-<p>Your apps run on your device. Your Freenet node runs on a dedicated server and stays connected when you close your laptop. We’re testing this setup with a single operator. Public enrollment is closed.</p>
+<p>Your Freenet node runs on a dedicated server. Your browser and apps run on your Linux computer. Everyware Connect links them over SSH.</p>
 $flow
-<h2><span class="metadata">01 /</span> Pair your device</h2>
-<p>On Linux, run setup once. Paste your invitation at the hidden prompt and check the server fingerprint with your operator. Connect registers a public key. The private key stays on your device.</p>
+<h2><span class="metadata">01 /</span> Choose your peer</h2>
+<p><b>Self-hosting?</b> Start with the <a href="https://github.com/ducks/everyware/blob/main/docs/operations.md">NixOS operator handbook</a>. You’ll need a dedicated x86-64 Linux server and console access. Once configured, save your <a href="https://github.com/ducks/everyware#operator-access">existing SSH login</a>.</p>
+<p><b>Have an invitation?</b> Get the server fingerprint separately from your operator. Managed enrollment is closed, but independent operators can invite a device.</p>
+<h2><span class="metadata">02 /</span> Install Connect</h2>
+<p>On Linux with Python 3.10+ and OpenSSH, download <code>everyware</code>, <code>LICENSE</code> and <code>SHA256SUMS</code> from the <a href="https://github.com/ducks/everyware/releases/latest">latest release</a>. In the download directory, verify and install the client.</p>
+<pre class="terminal"><code>sha256sum -c SHA256SUMS
+install -Dm755 everyware ~/.local/bin/everyware</code></pre>
+<p>Make sure <code>~/.local/bin</code> is on your PATH. If you have an invitation, run setup once. Paste it at the hidden prompt and verify the fingerprint before continuing.</p>
 <pre class="terminal"><code>everyware setup</code></pre>
-<h2><span class="metadata">02 /</span> Open a tunnel</h2>
-<p>Connect checks the dashboard before showing you its local address. Open that address in your browser. Press Ctrl-C in the terminal when you’re done.</p>
+<h2><span class="metadata">03 /</span> Check the connection</h2>
+<p>Doctor checks your local setup offline. The second command opens the tunnel, checks the dashboard and disconnects.</p>
+<pre class="terminal"><code>everyware doctor
+everyware connect --check</code></pre>
+<h2><span class="metadata">04 /</span> Open the dashboard</h2>
 <pre class="terminal"><code>everyware connect
 <samp>Connected to Everyware at http://127.0.0.1:7509/
 Press Ctrl-C to disconnect.</samp></code></pre>
-<h2><span class="metadata">03 /</span> Or launch an app</h2>
-<p>For River chat, install Tributary and riverctl on your laptop. This command opens the tunnel and starts Tributary. Quit the app and the tunnel closes. Your node stays online.</p>
+<p>Open that address in your browser. Press Ctrl-C when you’re done. Your remote peer keeps running.</p>
+<h2>Or launch a local app</h2>
+<p>For River chat, install Tributary and riverctl on your laptop. Start a new tunnel with the app name and any arguments it needs.</p>
 <pre class="terminal"><code>everyware connect tributary</code></pre>
+<p>Quit the app to close the tunnel. If SSH drops, Connect keeps the app open while it retries. The app may need to refresh its own connection.</p>
 <h2>Who has access?</h2>
 <p>While connected, other programs on your device can use the Freenet API. The server operator can access node data. Keep publishing keys and independent backups on your own device. A private tunnel alone doesn’t make you anonymous.</p>
-<p>We’re still testing recovery, migration and the cost of running a dedicated node.</p>
 <a class="row" href="/network/">How your node connects →</a>
