@@ -5,6 +5,7 @@ FLAGS ?= --offline
 .PHONY: help check policy lab unit build
 help:
 	@echo 'connect, install-connect, check (offline), unit, policy, lab, fixtures, vm, build (configured VPS only). See docs/operations.md and make do-help.'
+	@echo "site, site-preview, site-test, site-browser. See site/README.md."
 unit:
 	bash -n scripts/peer
 	bash -n scripts/management
@@ -38,3 +39,13 @@ connect:
 	@./scripts/everyware connect
 install-connect:
 	install -Dm755 scripts/everyware "$(DESTDIR)$(PREFIX)/bin/everyware"
+
+.PHONY: site site-preview site-test site-browser
+site:
+	python3 site/build.py
+site-preview: site
+	python3 site/serve.py
+site-test: site
+	python3 site/check.py
+site-browser: site-test
+	TMPDIR="$(CURDIR)/result-site" node site/browser.cjs

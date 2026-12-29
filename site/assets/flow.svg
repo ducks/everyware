@@ -1,0 +1,5 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 138" fill="none" stroke="currentColor" stroke-width="5" stroke-linejoin="round">
+<rect x="8" y="10" width="108" height="74" rx="9"/><path d="M8 84 1 113H125L116 84M19 98H105M33 33 52 46 33 59M60 60H85M144 72H298L286 60M298 72 286 84M456 72H608L596 60M608 72 596 84"/>
+<rect x="327" y="9" width="101" height="101" rx="8"/><path d="M327 42H428M327 76H428M343 26H374M343 59H374M343 93H374M402 26H410M402 59H410M402 93H410M339 110V120M416 110V120"/>
+<path d="M641 68 696 19 751 68 730 119H661ZM641 68 730 119M751 68 661 119M696 19V119M773 72H895"/><g fill="var(--paper,#fbf1c7)"><circle cx="696" cy="19" r="13"/><circle cx="641" cy="68" r="13"/><circle cx="751" cy="68" r="13"/><circle cx="730" cy="119" r="13"/><circle cx="661" cy="119" r="13"/></g>
+<g stroke="none" fill="currentColor" font-family="Berkeley Mono, monospace" font-size="27" text-anchor="middle"><text x="220" y="50">You</text><text x="531" y="50">Node</text><text x="827" y="50">Freenet</text></g></svg>

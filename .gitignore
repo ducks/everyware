@@ -9,3 +9,9 @@ __pycache__/
 
 .do-test-*/
 *.qcow2
+
+# Site source kit, private font originals and unpublished notes
+*.woff2
+/site/private-fonts/
+/site/drafts/
+/Everyware-Starter.zip
