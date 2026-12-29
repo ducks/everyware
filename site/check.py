@@ -12,6 +12,11 @@ import re
 from build import ASSETS, FONTS, OUT, PAGES, ROOT
 from serve import Preview
 
+REPO = "https://github.com/ducks/everyware"
+EXTERNAL = {"https://research.getmoist.dev/", REPO, REPO + "/releases/latest",
+            REPO + "#operator-access", REPO + "/blob/main/docs/operations.md",
+            REPO + "/blob/main/docs/control-plane.md"}
+
 
 class Document(HTMLParser):
     def __init__(self):
@@ -66,7 +71,7 @@ def check(base):
                 if key not in attrs:
                     continue
                 path = attrs[key]
-                if tag == "a" and path == "https://research.getmoist.dev/":
+                if tag == "a" and path in EXTERNAL:
                     continue
                 assert path.startswith("/") and not path.startswith("//") and "#" not in path, path
                 if tag == "a":

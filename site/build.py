@@ -10,14 +10,14 @@ from zipfile import ZipFile
 
 ROOT = Path(__file__).resolve().parent
 OUT = ROOT.parent / "result-site" / "public"
-ASSETS = ("everyware.css", "theme.js", "stack.svg", "station-day.webp", "station-night.webp")
+ASSETS = ("everyware.css", "theme.js", "connect.png", "operator.png", "stack.svg", "station-day.webp", "station-night.webp")
 FONTS = ("vault-alarm-regular", "atkinson-hyperlegible-regular", "berkeley-mono-regular")
 PAGES = {
-    "/": ("Everyware", "Managed Freenet nodes", "Keep your Freenet node online when you close your laptop. A hosting pilot from Moist."),
-    "/how-it-works/": ("How it works", "You, a node and Freenet", "See how Everyware Connect opens a private tunnel for your Freenet dashboard or a local app like Tributary."),
-    "/pricing/": ("Pricing", "One node. One price.", "The proposed Everyware pilot rate, what it would cover and the terms still under review."),
+    "/": ("Everyware", "Self-host a Freenet node", "Keep your Freenet node online when you close your laptop. Use Everyware Connect on Linux to reach your own NixOS peer."),
+    "/how-it-works/": ("How it works", "Get connected", "See how Everyware Connect opens a private tunnel for your Freenet dashboard or a local app like Tributary."),
+    "/pricing/": ("Pricing", "Hosting costs", "Self-host Everyware on your own server or read about the proposed managed pilot."),
     "/network/": ("Network", "Where the node sits", "Follow the private tunnel from your device to the node and the peer connections out to Freenet."),
-    "/status/": ("Status", "Prelaunch", "Everyware pilot status and the scope of our testing. No live monitoring feed."),
+    "/status/": ("Status", "Developer preview", "Everyware pilot status and the scope of our testing. No live monitoring feed."),
     "/404.html": ("404", "Signal lost.", "This address has no page. Return to Everyware or see how it works."),
 }
 

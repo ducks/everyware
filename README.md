@@ -1,26 +1,48 @@
 # Everyware
 
-Keep a Freenet peer running when your laptop is closed. Everyware Connect
-opens a private SSH tunnel from your machine to the peer. Use the dashboard
-in a browser or run a local app through the same connection.
+Keep a Freenet node online while your laptop is closed. Run the node on
+a dedicated NixOS server, then use **Everyware Connect** on Linux to open
+the dashboard or launch a local app through a private SSH tunnel.
 
-**Developer preview for Linux.** Hosted enrollment is closed. You can try
-the client checks without an invitation. Connecting requires a provisioned
-peer and either an invitation or an existing SSH login.
+[Download Connect](https://github.com/ducks/everyware/releases/latest) ·
+[Website](https://everyware.getmoist.dev/) ·
+[Operator handbook](docs/operations.md) · [Release notes](CHANGELOG.md)
 
-## Try Connect
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/screens/home-night.png">
+  <img src="docs/screens/home-day.png" alt="Everyware overview showing the device, remote node and Freenet, with a local Connect diagnostic session.">
+</picture>
 
-From this checkout, with Python 3.10+ and OpenSSH installed, run
+## Start here
+
+**Linux developer preview.** Self-hosting is available. Managed enrollment
+is closed. You can inspect the client and run offline checks without a server.
+
+| What you have | Where to begin |
+| --- | --- |
+| A dedicated x86-64 server | [Set up a NixOS peer](docs/operations.md), then [configure operator access](#operator-access). |
+| An existing SSH login with local forwarding to the peer | [Save your SSH profile](#operator-access). |
+| A private invitation | [Pair a device](docs/onboarding.md) after installing Connect. |
+
+## Install Connect
+
+Use Python 3.10+, OpenSSH and GNU coreutils on Linux. Download
+[`everyware`](https://github.com/ducks/everyware/releases/latest/download/everyware),
+[`LICENSE`](https://github.com/ducks/everyware/releases/latest/download/LICENSE)
+and [`SHA256SUMS`](https://github.com/ducks/everyware/releases/latest/download/SHA256SUMS)
+into the same directory. Verify the files before running the client.
 
 ```sh
-./scripts/everyware --version
-./scripts/everyware --help
-./scripts/everyware doctor
+sha256sum -c SHA256SUMS
+install -Dm755 everyware ~/.local/bin/everyware
+export PATH="$HOME/.local/bin:$PATH"
+everyware --version
+everyware doctor
 ```
 
-The offline check reports a missing profile on a new device. It never
-contacts a server. To install the standalone script in `~/.local/bin`, run
-`make install-connect` and make sure that directory is on your PATH.
+From a checkout, you can instead run `make install-connect` or use
+`./scripts/everyware` directly. Doctor reports a missing profile on a new
+device and exits with status 1. It never contacts a server.
 
 ## Connect to your peer
 
@@ -79,6 +101,8 @@ provision a dedicated DigitalOcean peer, verify its host key and issue
 an invitation. `scripts/control --help` lists the commands. Public signup
 and billing remain closed.
 
+![Local control plane example creating a request without ordering a server](site/assets/operator.png)
+
 Start with the [operator handbook](docs/operations.md) and the
 [architecture and trust model](docs/architecture.md). Each customer gets
 a dedicated peer. The [access guide](docs/customer-access.md) covers
@@ -92,8 +116,17 @@ invitations, device enrollment and revocation.
 
 Connect has no built-in destination. Invited customers run `everyware setup`
 and paste a private invitation. Operators with an existing login can save
-it explicitly. From the operator checkout with Python 3.10+, GNU Make,
-GNU install, Nix and OpenSSH on Linux, run the following once.
+it explicitly. For an existing SSH login, verify the host key independently and add it
+to your SSH known_hosts file. Substitute your own login and server IPv4
+in this example. The example address is reserved for documentation.
+
+```sh
+everyware setup --host 192.0.2.40 --user operator --identity "$HOME/.ssh/id_ed25519"
+everyware connect --check
+```
+
+If you manage the server from a configured Everyware checkout, use this
+alternative to read the address from Nix. Run setup only once.
 
 ```sh
 make install-connect
@@ -113,7 +146,6 @@ Keep this terminal open. Ctrl-C closes the tunnel. Use a trusted
 single-user machine because other local processes
 can reach the privileged API while the tunnel is open.
 
-Existing SSH logins require a verified entry in your SSH known_hosts file.
 Setup saves the address, login, identity path and pinning mode in
 `$XDG_CONFIG_HOME/everyware/config.json` (default `~/.config/everyware/config.json`).
 It refuses to overwrite an existing profile. Deployment and management
@@ -129,6 +161,10 @@ the operator identity to customers. It grants administrative access.
   `EVERYWARE_ACCESS=roaming scripts/peer tunnel` instead.
 
 ## Local checks
+
+The [core CI workflow](.github/workflows/core.yml) runs unit tests,
+verifies the packaged client and evaluates NixOS policy on pushes and
+pull requests to main.
 
 On x86-64 Linux use Nix with flakes, GNU Make, Bash, Python 3.12+, util-linux
 with user/network namespaces enabled, WireGuard tools, curl, GnuPG 2 and
