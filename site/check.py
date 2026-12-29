@@ -12,6 +12,7 @@ import re
 from build import ASSETS, FONTS, OUT, PAGES, ROOT
 from serve import Preview
 
+INTEREST = "mailto:everyware@getmoist.dev?subject=Everyware%20early%20access"
 REPO = "https://github.com/ducks/everyware"
 EXTERNAL = {"https://research.getmoist.dev/", REPO, REPO + "/releases/latest",
             REPO + "#operator-access", REPO + "/blob/main/docs/operations.md",
@@ -71,6 +72,9 @@ def check(base):
                 if key not in attrs:
                     continue
                 path = attrs[key]
+                if tag == "a" and path == INTEREST:
+                    assert route == "/pricing/"
+                    continue
                 if tag == "a" and path in EXTERNAL:
                     continue
                 assert path.startswith("/") and not path.startswith("//") and "#" not in path, path
@@ -81,6 +85,7 @@ def check(base):
         assert canonicals == ["https://everyware.getmoist.dev" + route]
         assert current == (set() if route == "/404.html" else {route}), route
         if route == "/pricing/":
+            assert html.count(INTEREST) == 1
             for term in [offer["amount"], offer["unit"], offer["status"], *offer["terms"]]:
                 assert html.count(term) == 1, term
         else:
