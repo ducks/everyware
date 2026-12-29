@@ -4,7 +4,7 @@ FLAGS ?= --offline
 .DEFAULT_GOAL := help
 .PHONY: help check policy lab unit build
 help:
-	@echo 'check (offline), unit, policy, lab, fixtures, vm, build (configured VPS only). See docs/operations.md and make do-help.'
+	@echo 'connect, install-connect, check (offline), unit, policy, lab, fixtures, vm, build (configured VPS only). See docs/operations.md and make do-help.'
 unit:
 	bash -n scripts/peer
 	bash -n scripts/management
@@ -31,3 +31,10 @@ fixtures:
 	$(NIX) build --no-link --print-out-paths "$$(jq -r .bootstrap <<<"$$paths")^out" "$$(jq -r .system <<<"$$paths")^out"
 
 include Makefile.do
+
+.PHONY: connect install-connect
+PREFIX ?= $(HOME)/.local
+connect:
+	@./scripts/everyware connect
+install-connect:
+	install -Dm755 scripts/everyware "$(DESTDIR)$(PREFIX)/bin/everyware"

@@ -15,12 +15,33 @@ No signup, billing or service commitment.
 - [Bootstrap, deployment, recovery and export](docs/operations.md)
 - [Validation ledger, resource evidence and readiness](docs/validation.md)
 
-## Operator access
+## Everyware Connect
 
-Run `EVERYWARE_ACCESS=roaming scripts/peer tunnel` and visit
-`http://127.0.0.1:7509/`. Stop with Ctrl-C. For WireGuard use
-[the management client](docs/operations.md#private-use-and-monitoring).
-Publication and customer access remain outside the pilot.
+From the checkout run `make connect` or install the standalone command
+with Python 3.10+, GNU Make, GNU install and OpenSSH on Linux.
+
+```sh
+make install-connect
+export PATH="$HOME/.local/bin:$PATH"
+everyware connect
+```
+
+After the connection check, visit [your dashboard](http://127.0.0.1:7509/).
+Keep this terminal open. Ctrl-C closes the tunnel. Connect never launches a
+browser. Use a trusted single-user machine because other local processes
+can reach the privileged API while the tunnel is open.
+
+Connect targets the Frankfurt pilot. It requires the operator SSH key
+and an independently verified host entry for 192.0.2.10 in known_hosts.
+Load passphrase-protected keys into ssh-agent first. Never distribute
+the operator identity to customers. It grants administrative access.
+
+- Use `everyware connect --port 17509` if 7509 is busy.
+- Use `--identity PATH` to select an authorized SSH key.
+- For WireGuard, start [scripts/management](docs/operations.md#private-use-and-monitoring)
+  in another terminal and use `everyware connect --wireguard`.
+- Connect forwards only the dashboard and API. For metrics use
+  `EVERYWARE_ACCESS=roaming scripts/peer tunnel` instead.
 
 ## Local checks
 
