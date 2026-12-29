@@ -89,6 +89,17 @@ esac""")
         self.state.write_text("invalid")
         self.assertNotEqual(self.invoke("provision", "status").returncode, 0)
 
+    def test_keyscan_banner_comments_still_require_one_matching_key(self):
+        line = f"{HOST} ssh-ed25519 {KEY}"
+        banner = f"# {HOST}:22 SSH-2.0-OpenSSH_9.6p1\n"
+        with patch.object(core.subprocess, "check_output", return_value=banner + line):
+            self.assertEqual(core.fingerprint(HOST, PIN), KEY)
+        for output in ("", line + "\n" + line, line.replace(HOST, "8.8.8.8"), line + " extra"):
+            with self.subTest(output=output), patch.object(
+                    core.subprocess, "check_output", return_value=banner + output):
+                with self.assertRaisesRegex(SystemExit, "Expected one Ed25519 key"):
+                    core.fingerprint(HOST, PIN)
+
     def test_bad_pin_prevents_install_and_setup(self):
         result = self.invoke("provision", *self.options, "--fingerprint", "SHA256:" + "X"*43)
         self.assertIn("mismatch", result.stderr)

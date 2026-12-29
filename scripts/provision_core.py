@@ -62,7 +62,10 @@ def fingerprint(address, expected):
     require(re.fullmatch(r"SHA256:[A-Za-z0-9+/]{43}", expected), "Expected a console SHA256 fingerprint")
     raw = subprocess.check_output(["ssh-keyscan", "-T", "8", "-t", "ed25519", address],
                                   stderr=subprocess.DEVNULL, timeout=12, text=True)
-    fields = raw.split()
+    # Some OpenSSH versions print banner comments on stdout.
+    keys = [line.split() for line in raw.splitlines() if line.strip() and not line.startswith("#")]
+    require(len(keys) == 1, "Expected one Ed25519 key")
+    fields = keys[0]
     require(len(fields) == 3 and fields[:2] == [address, "ssh-ed25519"], "Expected one Ed25519 key")
     require(key_fingerprint(fields[2]) == expected, "Console fingerprint mismatch")
     return fields[2]
