@@ -172,7 +172,19 @@ date (`YYYYMMDD`). Add `.1`, `.2` and so on for further releases that day.
 Development builds use `YYYYMMDD.dev.N`. The version travels with the
 standalone script and is available via `everyware --version`.
 
-Run `make package-connect` to build a standalone Linux client and
-`SHA256SUMS` in `result-connect/<version>/`. From that directory, run
+Run `make package-connect` to build a standalone Linux client with
+`LICENSE` and `SHA256SUMS` in `result-connect/<version>/`. From that directory, run
 `sha256sum -c SHA256SUMS` to check the file. Preview builds are unsigned.
 For distribution, share the expected digest through a trusted channel.
+
+## License
+
+Everyware's original source code is licensed under the
+[GNU Affero General Public License, version 3 only](LICENSE)
+(`AGPL-3.0-only`). This includes the Connect client, operator tools,
+NixOS configuration, tests and website code.
+
+The license excludes the supplied illustrations and logos under
+`site/assets/` and the separately supplied webfonts. See the
+[site asset notes](site/README.md#artwork-and-type). Third-party software
+retains its own licenses.
