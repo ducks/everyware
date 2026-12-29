@@ -1,6 +1,6 @@
 """Default installer for a fresh x86-64 Debian or Ubuntu systemd host."""
 import subprocess
-import time
+import sys
 
 from provision_core import public_ip, remote, require
 
@@ -78,8 +78,30 @@ systemctl daemon-reload
 systemctl enable --now everyware.service
 """
 
-HEALTH = ("systemctl is-active --quiet everyware.service && "
-          "curl --noproxy '*' --max-time 5 -fsS http://127.0.0.1:7509/ >/dev/null")
+# Freenet can serve HTTP while still resolving gateways. Sample the same
+# systemd invocation for 30 seconds so a restart cannot satisfy the check.
+HEALTH = """set -eu
+probe() {
+    systemctl is-active --quiet everyware.service &&
+    curl --noproxy '*' --max-time 5 -fs http://127.0.0.1:7509/ >/dev/null
+}
+invocation() {
+    systemctl show everyware.service --property=InvocationID --value
+}
+attempt=0
+while :; do
+    id=$(invocation)
+    if [ -n "$id" ] && probe; then break; fi
+    attempt=$((attempt + 1))
+    [ "$attempt" -lt 12 ] || exit 1
+    sleep 3
+done
+for sample in 1 2 3 4 5 6; do
+    sleep 5
+    probe || exit 1
+    [ "$(invocation)" = "$id" ] || exit 1
+done
+"""
 
 
 def install(job):
@@ -90,11 +112,14 @@ def install(job):
         remote(record, "sudo -n /bin/bash -s", script.encode(), timeout=240)
         job.checkpoint("configured")
     require(record["phase"] == "configured", "Unexpected systemd installation state")
-    for attempt in range(12):
-        try:
-            remote(record, HEALTH)
-            return
-        except subprocess.CalledProcessError as error:
-            if error.returncode == 255 or attempt == 11:
-                raise
-            time.sleep(3)
+    print("Checking service and dashboard stability for 30 seconds after startup…",
+          file=sys.stderr, flush=True)
+    try:
+        remote(record, HEALTH, timeout=180)
+    except subprocess.CalledProcessError as error:
+        if error.returncode == 255:
+            raise
+        raise SystemExit(
+            "Peer did not stay healthy. Check sudo journalctl -u everyware.service "
+            "on the server, then repeat the same provision command to retry."
+        ) from error

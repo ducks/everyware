@@ -97,6 +97,64 @@ esac""")
         self.assertNotEqual(self.invoke("setup").returncode, 0)
         self.assertFalse((self.config / "config.json").exists())
 
+    def test_readiness_requires_stable_service_and_dashboard(self):
+        # Simulate a failure 20 seconds after the first healthy response.
+        self.stub("sleep", 'echo "$1" >> delays')
+        self.stub("systemctl", """
+case "$1" in
+  show) if [ "$failure" = restart ] && [ "$(wc -l < delays)" -ge 4 ]; then
+            echo second
+        else
+            echo first
+        fi ;;
+  is-active) [ "$failure" != inactive ] || [ "$(wc -l < delays)" -lt 4 ] ;;
+  *) exit 99 ;;
+esac""")
+        self.stub("curl", '[ "$failure" != dashboard ] || [ "$(wc -l < delays)" -lt 4 ]')
+        delays = self.home / "delays"
+        for failure in ("", "restart", "inactive", "dashboard"):
+            with self.subTest(failure=failure):
+                delays.write_text("")
+                result = subprocess.run(["sh", "-c", systemd_peer.HEALTH], cwd=self.home,
+                                        env=dict(self.env, failure=failure), timeout=5)
+                self.assertEqual(result.returncode, 1 if failure else 0)
+                self.assertEqual(delays.read_text().split(), ["5"] * (4 if failure else 6))
+
+    def test_readiness_bounds_startup_wait(self):
+        self.stub("sleep", 'echo "$1" >> delays')
+        self.stub("systemctl", 'if [ "$1" = show ]; then echo first; fi')
+        self.stub("curl", '[ "$(wc -l < delays)" -ge "$startup" ]')
+        delays = self.home / "delays"
+        for startup in (2, 12):
+            with self.subTest(startup=startup):
+                delays.write_text("")
+                result = subprocess.run(["sh", "-c", systemd_peer.HEALTH], cwd=self.home,
+                                        env=dict(self.env, startup=str(startup)), timeout=5)
+                self.assertEqual(result.returncode, 0 if startup == 2 else 1)
+                expected = ["3"] * 2 + ["5"] * 6 if startup == 2 else ["3"] * 11
+                self.assertEqual(delays.read_text().split(), expected)
+
+    def test_failed_readiness_resumes_without_reinstall(self):
+        self.cli = self.home / "everyware-bin"
+        subprocess.run([sys.executable, ROOT / "scripts/package.py", self.cli], check=True)
+        self.stub("ssh", """case "$*" in
+  *'/bin/bash -s'*) cat > "$HOME/deploy" ;;
+  *'systemctl is-active'*) test -f "$HOME/healthy" ;;
+  *) exit 99 ;;
+esac""")
+        result = self.invoke("provision", *self.options)
+        self.assertNotEqual(result.returncode, 0)
+        self.assertIn("journalctl", result.stderr)
+        self.assertNotIn("Traceback", result.stderr)
+        self.assertEqual(json.loads(self.state.read_text())["phase"], "configured")
+        self.assertNotEqual(self.invoke("setup").returncode, 0)
+        (self.home / "deploy").write_text("installed")
+        (self.home / "healthy").touch()
+        result = self.invoke("provision", *self.options)
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual((self.home / "deploy").read_text(), "installed")
+        self.assertEqual(json.loads(self.state.read_text())["phase"], "ready")
+
     def test_packaged_existing_vps_and_handoff(self):
         self.cli = self.home / "everyware-bin"
         subprocess.run([sys.executable, ROOT / "scripts/package.py", self.cli], check=True)

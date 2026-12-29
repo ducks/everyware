@@ -41,8 +41,14 @@ address, service name, data directories and ports. It downloads the same
 pinned Freenet archive as the NixOS module, verifies SHA-256 and installs
 a private systemd service at `/etc/systemd/system/everyware.service`.
 The binary lives under `/usr/local/lib/everyware` and state under
-`/var/lib/everyware`. The dashboard binds to loopback. Health checks
-verify the service and dashboard. Check network participation separately.
+`/var/lib/everyware`. The dashboard binds to loopback. After the dashboard first
+responds, Everyware checks it every five seconds for 30 seconds. The same
+systemd service instance must stay active throughout. If the check fails,
+the saved phase stays at `configured`. Inspect the server logs with
+`sudo journalctl -u everyware.service`, fix the cause, and repeat the
+original provision command to retry without reinstalling. Check Freenet
+network participation separately.
+
 The NixOS management, backup and multi-device enrollment commands do
 not apply to this installation. For existing NixOS machines, follow
 the [operator handbook](operations.md).
