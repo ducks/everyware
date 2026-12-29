@@ -63,6 +63,10 @@ Setup will not overwrite an existing profile.
 
 ## Connect again
 
+You can run `"$HOME/.local/bin/everyware" doctor` to check your local
+tools and profile without contacting the server. To test the connection
+and immediately close it, run `"$HOME/.local/bin/everyware" connect --check`.
+
 ```sh
 "$HOME/.local/bin/everyware" connect
 ```

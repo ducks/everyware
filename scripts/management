@@ -2,9 +2,8 @@
 # Foreground WireGuard client without modifying host routes or other VPNs.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-pilot=$(nix --extra-experimental-features 'nix-command flakes' eval --offline --raw \
-  .#nixosConfigurations.pilot.config.everyware.publicIPv4)
-[[ $pilot =~ ^[0-9]+(\.[0-9]+){3}$ ]] || exit 2
+address=$(scripts/host address)
+server_key=$(scripts/host server-key)
 tools=$(nix --extra-experimental-features 'nix-command flakes' build --impure --expr \
   'with (builtins.getFlake (toString ./.)).inputs.nixpkgs.legacyPackages.x86_64-linux; [wireproxy age]' --no-link --print-out-paths)
 while read -r package; do PATH="$package/bin:$PATH"; done <<< "$tools"
@@ -16,9 +15,9 @@ PrivateKey = $key
 MTU = 1280
 
 [Peer]
-PublicKey = AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE=
+PublicKey = $server_key
 AllowedIPs = 10.77.0.1/32
-Endpoint = $pilot:51820
+Endpoint = $address:51820
 PersistentKeepalive = 25
 
 [TCPClientTunnel]

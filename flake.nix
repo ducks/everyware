@@ -26,9 +26,12 @@
         imports = [ ./modules/access.nix ./modules/peer.nix ];
         _module.args.everywareTools = tools;
       };
-      nixosConfigurations.pilot = nixpkgs.lib.nixosSystem {
+      lib.mkHost = host: nixpkgs.lib.nixosSystem {
         inherit system;
-        modules = [ self.nixosModules.default ./hosts/pilot ];
+        modules = [ self.nixosModules.default host ];
+      };
+      nixosConfigurations = nixpkgs.lib.optionalAttrs (builtins.pathExists ./hosts/local/default.nix) {
+        peer = self.lib.mkHost ./hosts/local;
       };
     };
 }

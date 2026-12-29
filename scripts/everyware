@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Set up and connect to your Everyware peer."""
+"""Connect local apps to your Freenet peer over a private SSH tunnel."""
 import argparse
 import base64
 import getpass
@@ -11,10 +11,12 @@ import ipaddress
 import re
 from pathlib import Path
 import selectors
+import shutil
 import signal
 import subprocess
 import sys
 
+VERSION = "20261229.dev.1"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "everyware"
 PROFILE = CONFIG / "config.json"
 LOCAL = "127.0.0.1"
@@ -103,6 +105,9 @@ def connect(args):
                   file=sys.stderr if args.app else sys.stdout)
             if args.app:
                 return launch(args.app, ssh, url)
+            if args.check:
+                print("Dashboard responded. Closing the tunnel.")
+                return 0
             print("Press Ctrl-C to disconnect.", flush=True)
             if ssh.wait() != 0:
                 raise RuntimeError("SSH disconnected. Run everyware connect again")
@@ -180,23 +185,67 @@ def destination(args):
         if args.identity:
             raise ValueError("specify --host and --user with --identity")
         return enrollment(args.batch)
+    return saved_peer(args.identity)
+
+
+def saved_peer(identity=None):
     if not PROFILE.is_file():
         raise RuntimeError("no saved peer; run everyware setup first")
     profile = json.loads(PROFILE.read_text())
     if (not isinstance(profile, dict) or set(profile) != {"host", "user", "identity", "pinned"}
             or not all(isinstance(profile[k], str) for k in ("host", "user", "identity"))
+            or not re.fullmatch("[a-z_][a-z0-9_-]{0,31}", profile["user"])
             or not isinstance(profile["pinned"], bool) or not Path(profile["identity"]).is_absolute()):
         raise ValueError("invalid saved profile")
     return (ipaddress.IPv4Address(profile["host"]), profile["user"],
-            args.identity or Path(profile["identity"]), profile["pinned"])
+            identity or Path(profile["identity"]), profile["pinned"])
+
+
+def doctor(app):
+    """Check local prerequisites without running the app or contacting the peer."""
+    print(f"Everyware {VERSION}  /  Offline checks")
+    issues = []
+    for tool in ["ssh", "ssh-keygen"] + ([app] if app else []):
+        if shutil.which(tool):
+            print(f"  OK  {tool}")
+        else:
+            issues.append(f"Install {tool} or add it to PATH.")
+    if not PROFILE.is_file():
+        issues.append("No saved peer. Run everyware setup with your invitation.")
+    else:
+        prior_issues = len(issues)
+        try:
+            _, _, identity, pinned = saved_peer()
+            if not identity.is_file() or not os.access(identity, os.R_OK):
+                issues.append("Check the saved SSH identity path and permissions.")
+            pins = CONFIG / "known_hosts"
+            if pinned and not (pins.is_file() and os.access(pins, os.R_OK) and pins.stat().st_size):
+                issues.append("Missing server fingerprint file. Contact your operator.")
+        except (ValueError, OSError):
+            issues.append("Cannot read the saved profile. Check config.json before reconnecting.")
+        if len(issues) == prior_issues:
+            print("  OK  Saved peer configuration")
+    for problem in issues:
+        print(f"  !   {problem}")
+    if issues:
+        return 1
+    print("Ready to test the connection. Run everyware connect --check")
+    return 0
 
 
 def main():
-    parser = argparse.ArgumentParser(prog="everyware", description=__doc__)
+    parser = argparse.ArgumentParser(
+        prog="everyware", description=__doc__,
+        formatter_class=argparse.RawDescriptionHelpFormatter,
+        epilog="Examples\n  everyware setup\n  everyware doctor\n  everyware connect --check\n"
+               "  everyware connect\n  everyware connect tributary --doctor --probe")
+    parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(required=True, dest="action")
     setup = sub.add_parser("setup", help="redeem an invitation or save an existing SSH login")
     setup.add_argument("--batch", action="store_true",
                        help="trust invitation on stdin and generate a key without a passphrase")
+    offline = sub.add_parser("doctor", help="check local tools and saved profile offline")
+    offline.add_argument("app", nargs="?", help="also check for a local executable")
     client = sub.add_parser("connect", help="open a tunnel and optionally run a local app",
                             epilog="Example: everyware connect tributary --doctor --probe")
     for action in (setup, client):
@@ -207,13 +256,18 @@ def main():
         action.add_argument("--identity", type=Path, help="path to an existing SSH key")
     client.add_argument("--port", type=port, default=7509, help="local TCP port (default 7509)")
     client.add_argument("--wireguard", action="store_true", help="use a running scripts/management")
+    client.add_argument("--check", action="store_true", help="verify the tunnel and dashboard, then exit")
     client.add_argument("app", nargs=argparse.REMAINDER, metavar="APP",
                         help="local command and arguments, after all Everyware options")
     args = parser.parse_args()
+    if args.action == "doctor":
+        return doctor(args.app)
     if args.action == "connect" and args.app[:1] == ["--"]:
         args.app = args.app[1:]
         if not args.app:
             client.error("expected an app after --")
+    if args.action == "connect" and args.check and args.app:
+        client.error("use --check alone or supply an app without --check")
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGHUP, interrupt)
     try:

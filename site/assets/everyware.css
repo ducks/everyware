@@ -258,6 +258,24 @@ article h2 {
 article p {
   margin: 16px 0;
 }
+.terminal {
+  margin: 20px 0 32px;
+  padding: 16px 20px;
+  border-inline-start: 4px solid var(--accent);
+  background: color-mix(in srgb, var(--ink) 6%, var(--paper));
+  font: clamp(14px, 2.2vw, 17px)/1.65 var(--label);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.terminal code, .terminal samp {
+  font: inherit;
+}
+.terminal code {
+  color: var(--accent);
+}
+.terminal samp {
+  color: var(--ink);
+}
 .price {
   font: 16px/1.5 var(--label);
   justify-content: space-between;

@@ -35,6 +35,30 @@ exit 255
         self.assertIn("invalid invitation", self.invoke("--batch", action="setup", input="invalid").stderr)
         self.assertFalse((self.home / "args").exists())
 
+    def test_version_and_doctor_are_offline(self):
+        version = self.invoke(action="--version")
+        self.assertRegex(version.stdout, r"^everyware \d{8}(?:\.[A-Za-z0-9]+)*\n$")
+        result = self.invoke(action="doctor")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("everyware setup", result.stdout)
+        self.assertFalse((self.home / ".config").exists())
+        profile = self.configure()
+        result = self.invoke("ssh", action="doctor")
+        self.assertEqual(result.returncode, 0, result.stdout)
+        self.assertIn("everyware connect --check", result.stdout)
+        for private in [str(self.home), "192.0.2.40", "admin"]:
+            self.assertNotIn(private, result.stdout)
+        self.assertEqual(self.invoke("everyware-missing-test-app", action="doctor").returncode, 1)
+        profile.write_text(profile.read_text().replace("false", "true"))
+        result = self.invoke(action="doctor")
+        self.assertIn("fingerprint", result.stdout)
+        self.assertNotIn("OK  Saved peer", result.stdout)
+        (profile.parent / "known_hosts").touch()
+        self.assertEqual(self.invoke(action="doctor").returncode, 1)
+        profile.write_text("invalid")
+        self.assertEqual(self.invoke(action="doctor").returncode, 1)
+        self.assertFalse((self.home / "args").exists())
+
     def configure(self):
         result = self.invoke("--host", "192.0.2.40", "--user", "admin",
                              "--identity", self.identity, action="setup")
@@ -105,6 +129,14 @@ exit 255
         self.assertEqual(result.stdout, f"http://127.0.0.1:{port}/ hello {flags!r}\n")
         self.assert_tunnel_closed()
 
+    def test_check_verifies_dashboard_then_closes(self):
+        self.assertEqual(self.invoke("--check", "ssh").returncode, 2)
+        port = self.app_tunnel()
+        result = self.invoke("--port", port, "--check")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("Dashboard responded", result.stdout)
+        self.assert_tunnel_closed()
+
     def test_dashboard_failure_prevents_launch(self):
         port = self.app_tunnel(503)
         result = self.invoke("--port", port, "touch", self.home / "started")
@@ -135,7 +167,7 @@ exit 255
 
         cli = runpy.run_path(str(CLI))
         args = SimpleNamespace(port=7509, identity=self.identity, wireguard=False, pinned=False,
-                               user="admin", host="192.0.2.1", app=[])
+                               user="admin", host="192.0.2.1", app=[], check=False)
         self.ssh.write_text("#!/bin/sh\necho ready\nexec sleep 20\n")
         children = []
         real_popen = subprocess.Popen

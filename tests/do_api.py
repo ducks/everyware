@@ -20,14 +20,14 @@ sys.path.insert(0, "scripts")
 import digitalocean as do
 
 admin = "8.8.8.8"
-name = do.NAME
+name = "everyware-integration"
 fw = {}
 droplets = []
 tags = []
 image = dict(id=22, name="nixos", type="custom", status="available", public=False,
-             regions=["fra1"], min_disk_size=10)
+             regions=["ams3"], min_disk_size=10)
 size = dict(slug="s-2vcpu-4gb", memory=4096, vcpus=2, disk=80, price_monthly=24,
-            transfer=4, available=True, regions=["fra1"])
+            transfer=4, available=True, regions=["ams3"])
 
 
 class Handler(BaseHTTPRequestHandler):
@@ -63,7 +63,8 @@ class Handler(BaseHTTPRequestHandler):
             assert body["image"] == 22 and body["ssh_keys"] == [33]
             assert body["tags"] == [name] and body["size"] == size["slug"]
             assert body.get("with_droplet_agent") is False and not body.get("ipv6"), body
-            droplets.append(dict(id=44, name=body["name"], tags=body["tags"],
+            assert body["region"] == "ams3" and body["name"] == name
+            droplets.append(dict(id=44, region=dict(slug=body["region"]), name=body["name"], tags=body["tags"],
                                  status="active", networks={"v4": []}))
             self.reply({"droplet": droplets[0]})
         elif self.path == "/v2/firewalls/abc/rules":
@@ -90,7 +91,7 @@ with tempfile.TemporaryDirectory() as tmp:
     if not binary:
         raise SystemExit("Install doctl for integration checks")
     os.environ.clear()
-    os.environ.update(HOME=tmp, PATH=str(Path(binary).parent), DO_REGION="fra1", DO_SIZE=size["slug"],
+    os.environ.update(HOME=tmp, PATH=str(Path(binary).parent), DO_NAME=name, DO_REGION="ams3", DO_SIZE=size["slug"],
                       DO_CONTEXT="lab", DO_ADMIN_IP=admin, DO_IMAGE_ID="22", DO_KEY_ID="33", DO_ID="44")
     cfg = Path(tmp) / "config.yaml"
     cfg.write_text("auth-contexts:\n  lab: dummy\n")

@@ -74,6 +74,7 @@ test "$(stat -c %a "$XDG_CONFIG_HOME/everyware/known_hosts")" = 600
 test ! -e /run/everyware-invite/everyware-enroll
 test -f /etc/everyware/keys/ew-demo
 if everyware-access invite ew-demo >/dev/null; then exit 1; fi
+ip netns exec client /etc/test-python /etc/everyware-cli connect --port 17509 --check
 ip netns exec client /etc/test-python /etc/everyware-cli connect --port 17509 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
