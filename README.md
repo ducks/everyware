@@ -22,6 +22,34 @@ Returning users can jump to [Connect again](docs/onboarding.md#connect-again).
 
 **Operators** — [Enroll or revoke a customer](docs/customer-access.md).
 
+### Run a local app
+
+Use `everyware connect [options] APP [args...]` to run an installed command
+after the dashboard check passes. Put Everyware options before the command.
+Everything after the command goes to the app, including `--help` and `--port`.
+With no command, Connect keeps the tunnel open until you disconnect.
+
+For example, with [Tributary](https://tributary.getmoist.dev/) and
+`riverctl` on your PATH, check the WebSocket connection or open the client.
+
+```sh
+everyware connect tributary --doctor --probe
+everyware connect tributary
+```
+
+Connect runs the command locally without a shell, sets `EVERYWARE_URL` to
+the loopback dashboard URL and leaves the terminal available to the app.
+Use a foreground command. When it exits, Connect closes the tunnel and
+returns the command's exit status. If SSH drops, Connect stops the command.
+
+Apps with their own endpoint settings need the same port as the tunnel.
+For example, on an alternate port use
+
+```sh
+everyware connect --port 17509 tributary --doctor --probe \
+  --node-url 'ws://127.0.0.1:17509/v1/contract/command?encodingProtocol=native'
+```
+
 ### Operator access
 
 Connect has no built-in destination. Invited customers run `everyware setup`
@@ -43,8 +71,8 @@ everyware connect
 ```
 
 After the connection check, visit [your dashboard](http://127.0.0.1:7509/).
-Keep this terminal open. Ctrl-C closes the tunnel. Connect never launches a
-browser. Use a trusted single-user machine because other local processes
+Keep this terminal open. Ctrl-C closes the tunnel. Use a trusted
+single-user machine because other local processes
 can reach the privileged API while the tunnel is open.
 
 Existing SSH logins require a verified entry in your SSH known_hosts file.

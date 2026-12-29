@@ -58,6 +58,31 @@ def check_dashboard(local_port):
         conn.close()
 
 
+def stop(child):
+    if child.poll() is None:
+        child.terminate()
+        try:
+            child.wait(timeout=3)
+        except subprocess.TimeoutExpired:
+            child.kill()
+            child.wait()
+
+
+def launch(argv, ssh, url):
+    # Inherit the terminal and pass arguments directly, without a shell.
+    app = subprocess.Popen(argv, env={**os.environ, "EVERYWARE_URL": url})
+    try:
+        while True:
+            try:
+                status = app.wait(timeout=0.2)
+                return status if status >= 0 else 128 - status
+            except subprocess.TimeoutExpired:
+                if ssh.poll() is not None:
+                    raise RuntimeError("SSH disconnected. Stopping the app")
+    finally:
+        stop(app)
+
+
 def connect(args):
     if not args.identity.is_file():
         raise RuntimeError(f"no SSH identity at {args.identity}. Use --identity PATH")
@@ -73,18 +98,16 @@ def connect(args):
             check_dashboard(args.port)
             if ssh.poll() is not None:
                 raise RuntimeError("SSH disconnected during setup")
-            print(f"Connected to Everyware at http://{LOCAL}:{args.port}/", flush=True)
+            url = f"http://{LOCAL}:{args.port}/"
+            print(f"Connected to Everyware at {url}", flush=True,
+                  file=sys.stderr if args.app else sys.stdout)
+            if args.app:
+                return launch(args.app, ssh, url)
             print("Press Ctrl-C to disconnect.", flush=True)
             if ssh.wait() != 0:
                 raise RuntimeError("SSH disconnected. Run everyware connect again")
         finally:
-            if ssh.poll() is None:
-                ssh.terminate()
-                try:
-                    ssh.wait(timeout=3)
-                except subprocess.TimeoutExpired:
-                    ssh.kill()
-                    ssh.wait()
+            stop(ssh)
 
 
 def interrupt(signum, frame):
@@ -174,7 +197,8 @@ def main():
     setup = sub.add_parser("setup", help="redeem an invitation or save an existing SSH login")
     setup.add_argument("--batch", action="store_true",
                        help="trust invitation on stdin and generate a key without a passphrase")
-    client = sub.add_parser("connect", help="forward the private Freenet dashboard and API")
+    client = sub.add_parser("connect", help="open a tunnel and optionally run a local app",
+                            epilog="Example: everyware connect tributary --doctor --probe")
     for action in (setup, client):
         login = action.add_mutually_exclusive_group()
         login.add_argument("--customer", metavar="ID", help="dedicated peer access ID")
@@ -183,12 +207,18 @@ def main():
         action.add_argument("--identity", type=Path, help="path to an existing SSH key")
     client.add_argument("--port", type=port, default=7509, help="local TCP port (default 7509)")
     client.add_argument("--wireguard", action="store_true", help="use a running scripts/management")
+    client.add_argument("app", nargs=argparse.REMAINDER, metavar="APP",
+                        help="local command and arguments, after all Everyware options")
     args = parser.parse_args()
+    if args.action == "connect" and args.app[:1] == ["--"]:
+        args.app = args.app[1:]
+        if not args.app:
+            client.error("expected an app after --")
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGHUP, interrupt)
-    os.umask(0o077)
     try:
         if args.action == "setup":
+            os.umask(0o077)
             CONFIG.mkdir(mode=0o700, parents=True, exist_ok=True)
             if PROFILE.exists():
                 raise RuntimeError(f"profile already exists at {PROFILE}; move it aside before replacing")
@@ -198,7 +228,7 @@ def main():
         if args.action == "connect":
             if args.wireguard and args.user.startswith("ew-"):
                 raise ValueError("customer access cannot use operator WireGuard")
-            connect(args)
+            return connect(args)
         else:
             if not args.identity.is_file():
                 raise RuntimeError(f"no SSH identity at {args.identity}")
@@ -211,7 +241,7 @@ def main():
     except ValueError as error:
         parser.error(str(error))
     except KeyboardInterrupt:
-        return 130 if args.action == "setup" else 0
+        return 130 if args.action == "setup" or args.app else 0
     except (OSError, EOFError, RuntimeError, subprocess.SubprocessError, http.client.HTTPException) as error:
         print(f"everyware: {error}", file=sys.stderr)
         return 1

@@ -1,7 +1,10 @@
 import os
+from http.server import BaseHTTPRequestHandler, HTTPServer
 from pathlib import Path
 import subprocess
+import sys
 import tempfile
+import threading
 import unittest
 
 CLI = Path(__file__).resolve().parents[1] / "scripts/everyware"
@@ -74,6 +77,57 @@ exit 255
         self.assertIn("127.0.0.1:17509:127.0.0.1:7509", args)
         self.assertEqual(args[-3:], ["-p", "17722", "admin@127.0.0.1"])
 
+    def app_tunnel(self, status=200):
+        self.configure()
+
+        class Dashboard(BaseHTTPRequestHandler):
+            def do_GET(self):
+                self.send_response_only(status)
+                self.end_headers()
+
+        server = self.enterContext(HTTPServer(("127.0.0.1", 0), Dashboard))
+        thread = threading.Thread(target=server.handle_request, daemon=True)
+        thread.start()
+        self.ssh.write_text('#!/bin/sh\necho $$ > "$HOME/pid"\necho ready\nexec sleep 20\n')
+        return str(server.server_port)
+
+    def assert_tunnel_closed(self):
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.home / "pid").read_text()), 0)
+
+    def test_launch_forwards_arguments_stdio_and_status(self):
+        port = self.app_tunnel()
+        flags = ["--port", "22", "--help", "two words", "$(exit 1)", "--", ""]
+        result = self.invoke("--port", port, sys.executable, "-c",
+                             "import os, sys; print(os.environ['EVERYWARE_URL'], input(), sys.argv[1:]); sys.exit(7)",
+                             *flags, input="hello\n")
+        self.assertEqual(result.returncode, 7, result.stderr)
+        self.assertEqual(result.stdout, f"http://127.0.0.1:{port}/ hello {flags!r}\n")
+        self.assert_tunnel_closed()
+
+    def test_dashboard_failure_prevents_launch(self):
+        port = self.app_tunnel(503)
+        result = self.invoke("--port", port, "touch", self.home / "started")
+        self.assertIn("HTTP 503", result.stderr)
+        self.assertFalse((self.home / "started").exists())
+        self.assert_tunnel_closed()
+
+    def test_missing_app_closes_tunnel(self):
+        port = self.app_tunnel()
+        result = self.invoke("--port", port, "--", self.home / "missing-app")
+        self.assertEqual(result.returncode, 1)
+        self.assertIn("missing-app", result.stderr)
+        self.assert_tunnel_closed()
+
+    def test_lost_tunnel_stops_app(self):
+        port = self.app_tunnel()
+        result = self.invoke("--port", port, "sh", "-c",
+                             'echo $$ > "$HOME/app"; kill "$(cat "$HOME/pid")"; exec sleep 20')
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("SSH disconnected", result.stderr)
+        with self.assertRaises(ProcessLookupError):
+            os.kill(int((self.home / "app").read_text()), 0)
+
     def test_ready_then_ctrl_c_reaps_ssh(self):
         import runpy
         from types import SimpleNamespace
@@ -81,7 +135,7 @@ exit 255
 
         cli = runpy.run_path(str(CLI))
         args = SimpleNamespace(port=7509, identity=self.identity, wireguard=False, pinned=False,
-                               user="admin", host="192.0.2.1")
+                               user="admin", host="192.0.2.1", app=[])
         self.ssh.write_text("#!/bin/sh\necho ready\nexec sleep 20\n")
         children = []
         real_popen = subprocess.Popen
