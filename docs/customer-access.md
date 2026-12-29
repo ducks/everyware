@@ -8,6 +8,15 @@ can perform privileged Freenet operations on that entire peer, including
 writes. SSH restrictions cannot make independent tenants safe on one API.
 The provider and administrator still control the host and can access its data.
 
+## Customer handoff
+
+Send the [customer guide](onboarding.md) with the standalone `scripts/everyware`
+file and a private invitation. Confirm the assigned ID and dedicated host IPv4.
+Provide the output of `sha256sum scripts/everyware` and the server fingerprint
+from `ssh-keygen -lf /etc/ssh/ssh_host_ed25519_key.pub` over a second
+verified channel. Agree on how to request urgent revocation.
+Never send the operator key, WireGuard credentials or a host private key.
+
 ## Enroll
 
 1. On the dedicated host configuration set `everyware.customerId = "demo";`
@@ -15,43 +24,37 @@ The provider and administrator still control the host and can access its data.
    followed by lowercase letters, digits or hyphens. Use the existing host
    deployment procedure. Verify operator access first. Customer access requires
    a route to SSH. No WireGuard management key is given to customers.
-2. The customer generates a fresh key, chooses a passphrase and shares only
-   the public file through an authenticated channel.
+2. On the dedicated server issue one invitation. Use a private terminal
+   without session recording. The single output line is a bearer credential.
 
    ```sh
-   ssh-keygen -t ed25519 -f ~/.ssh/everyware-demo
-   ssh-keygen -lf ~/.ssh/everyware-demo.pub
-   ssh-add ~/.ssh/everyware-demo
+   sudo -n everyware-access invite ew-demo
    ```
 
-3. Compare the public fingerprint with the customer independently. From
-   the operator machine with the assigned host pinned in known_hosts, run
-   the following with the verified public file and the assigned IPv4.
+3. Deliver the entire line privately over an authenticated encrypted channel.
+   Anyone with it can claim the peer for 15 minutes. The customer runs
+   `everyware setup`, verifies the fingerprint independently and chooses
+   a key passphrase. Confirm that `everyware connect` opens the dashboard.
+   Never request their device private key or passphrase.
 
-   ```sh
-   ssh -o StrictHostKeyChecking=yes operator@"$IP" sudo -n everyware-access grant ew-demo < demo.pub
-   ```
+## How enrollment works
 
-   The grant accepts a single OpenSSH Ed25519 line. It strips comments,
-   checks the key and refuses to overwrite an existing grant. Only the
-   public key goes in the root-controlled /etc/everyware/keys directory.
-   Keep it out of Git. No grant is created by deploying the module alone.
+The invitation contains the peer IPv4, assigned account, SSH host public key
+and a temporary Ed25519 credential. OpenSSH restricts that credential to a
+forced registration command on `everyware-enroll`. The account has no SSH
+forwarding or terminal. Its only sudo permission is redemption for this
+peer's configured account. The command validates the pending invitation
+and expiry under a lock, installs one device public key and invalidates
+the invitation. A fresh invitation replaces a pending one. Reboot or
+revocation cancels pending invitations. An existing grant blocks issuance.
 
-4. Supply the customer with the ID, IPv4 and the server's Ed25519 host public
-   key over an authenticated channel. Verify its fingerprint separately.
-   After verifying the supplied host key file, the customer runs
-
-   ```sh
-   install -d -m700 ~/.ssh
-   printf '%s %s\n' "$IP" "$(cat ssh_host_ed25519_key.pub)" >> ~/.ssh/known_hosts
-   everyware connect --customer demo --host "$IP"
-   ```
-
-   Open http://127.0.0.1:7509/ on a trusted device. Ctrl-C disconnects.
-   Connect uses the customer's key and never falls back to the operator
-   account in this mode. The server limits the SSH destination to
-   127.0.0.1:7509. The customer controls their own local listener and
-   must keep it private.
+No additional port or enrollment service is required. Without a customer ID,
+the enrollment account and helper are absent. Keep the customer ID stable
+until you revoke the grant. For manual recovery with a verified public key,
+`sudo -n everyware-access grant ew-demo < device.pub` also cancels pending
+invitations. The customer can save an existing login using
+`everyware setup --host "$IP" --customer demo --identity "$KEY"` after
+independently pinning the server in their SSH known_hosts file.
 
 ## Revoke or rotate
 

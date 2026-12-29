@@ -30,6 +30,11 @@ assert base.networking.firewall.interfaces.eth0.allowedUDPPorts == [ 51820 ];
 assert !(base.systemd.services ? everyware);
 assert ssh.PermitRootLogin == "no" && !ssh.PasswordAuthentication && !ssh.KbdInteractiveAuthentication;
 assert ssh.AuthenticationMethods == "publickey" && !c.services.openssh.openFirewall;
+assert c.services.openssh.authorizedKeysFiles == [ "/etc/ssh/authorized_keys.d/%u" ];
+assert ssh.MaxAuthTries == 3 && ssh.LoginGraceTime == 30 && ssh.PerSourceMaxStartups == 5;
+assert ssh.AllowStreamLocalForwarding == "no" && !ssh.PermitUserRC;
+assert c.services.resolved.settings.Resolve.LLMNR == "no";
+assert c.services.resolved.settings.Resolve.MulticastDNS == "no";
 assert s.User == "everyware" && s.ProtectSystem == "strict" && s.NoNewPrivileges;
 assert s.Restart == "on-failure" && s.StateDirectoryMode == "0700" && s.MemoryMax == "2560M";
 assert builtins.all (flag: flake.inputs.nixpkgs.lib.hasInfix flag s.ExecStart)

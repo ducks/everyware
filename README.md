@@ -17,15 +17,28 @@ No signup, billing or service commitment.
 
 ## Everyware Connect
 
-For a dedicated customer peer, follow [customer enrollment and revocation](docs/customer-access.md).
-Use `everyware connect --customer ID --host IPv4` with the assigned key.
+**Invited customers** — [Set up Connect and open your first Freenet app](docs/onboarding.md).
+Returning users can jump to [Connect again](docs/onboarding.md#connect-again).
 
-From the checkout run `make connect` or install the standalone command
-with Python 3.10+, GNU Make, GNU install and OpenSSH on Linux.
+**Operators** — [Enroll or revoke a customer](docs/customer-access.md).
+
+### Operator access
+
+Connect has no built-in destination. Invited customers run `everyware setup`
+and paste a private invitation. Operators with an existing login can save
+it explicitly. From the operator checkout with Python 3.10+, GNU Make,
+GNU install, Nix and OpenSSH on Linux, run the following once.
 
 ```sh
 make install-connect
 export PATH="$HOME/.local/bin:$PATH"
+IP=$(nix --extra-experimental-features 'nix-command flakes' eval --offline --raw .#nixosConfigurations.pilot.config.everyware.publicIPv4)
+everyware setup --host "$IP" --user operator --identity "$HOME/.ssh/id_ed25519"
+```
+
+For later sessions run `make connect` from the checkout or
+
+```sh
 everyware connect
 ```
 
@@ -34,8 +47,11 @@ Keep this terminal open. Ctrl-C closes the tunnel. Connect never launches a
 browser. Use a trusted single-user machine because other local processes
 can reach the privileged API while the tunnel is open.
 
-By default Connect targets the Frankfurt pilot. It requires the operator SSH key
-and an independently verified host entry for 192.0.2.10 in known_hosts.
+Existing SSH logins require a verified entry in your SSH known_hosts file.
+Setup saves the address, login, identity path and pinning mode in
+`$XDG_CONFIG_HOME/everyware/config.json` (default `~/.config/everyware/config.json`).
+It refuses to overwrite an existing profile. Deployment and management
+read the pilot address from Nix independently of the Connect profile.
 Load passphrase-protected keys into ssh-agent first. Never distribute
 the operator identity to customers. It grants administrative access.
 

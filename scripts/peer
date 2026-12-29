@@ -2,12 +2,15 @@
 # Single target, deliberately no arbitrary host or remote command arguments.
 set -euo pipefail
 cd "$(dirname "$0")/.."
+pilot=$(nix --extra-experimental-features 'nix-command flakes' eval --offline --raw \
+  .#nixosConfigurations.pilot.config.everyware.publicIPv4)
+[[ $pilot =~ ^[0-9]+(\.[0-9]+){3}$ ]] || exit 2
 remote=(ssh -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes
         -o IdentitiesOnly=yes -i "$HOME/.ssh/id_ed25519")
 case ${EVERYWARE_ACCESS:-wireproxy} in
-  wireproxy) remote+=(-o HostKeyAlias=192.0.2.10 -p 17722 operator@127.0.0.1) ;;
+  wireproxy) remote+=(-o "HostKeyAlias=$pilot" -p 17722 operator@127.0.0.1) ;;
   native) remote+=(operator@10.77.0.1) ;;
-  roaming) remote+=(operator@192.0.2.10) ;;
+  roaming) remote+=("operator@$pilot") ;;
   *) exit 2 ;;
 esac
 run() { "${remote[@]}" sudo -n "$@"; }

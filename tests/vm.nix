@@ -7,6 +7,7 @@ pkgs.testers.runNixOSTest {
   name = "everyware-isolated";
   nodes.machine = { lib, ... }: {
     imports = [ ../modules/access.nix ../modules/peer.nix ];
+    services.openssh.authorizedKeysFiles = lib.mkAfter [ "/run/test-keys/%u" ];
     environment.etc."test-tunnel".source = ./tunnel.sh;
     environment.etc."everyware-cli".source = ../scripts/everyware;
     environment.etc."test-python".source = "${pkgs.python3}/bin/python3";
