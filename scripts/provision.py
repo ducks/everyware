@@ -15,6 +15,61 @@ from provision_core import Job, fingerprint, key_fingerprint, public_ip, require
 from systemd_peer import install as install_systemd
 
 
+def status(argv, config):
+    parser = argparse.ArgumentParser(prog="everyware provision status",
+                                     description="Read the last local checkpoint without connecting.")
+    parser.add_argument("--json", action="store_true", help="print a machine-readable summary")
+    args = parser.parse_args(argv)
+    folder = config / "self-host"
+    running = False
+    try:
+        with (folder / "lock").open("rb") as lock:
+            try:
+                fcntl.flock(lock, fcntl.LOCK_SH | fcntl.LOCK_NB)
+            except BlockingIOError:
+                running = True
+    except FileNotFoundError:
+        pass
+    try:
+        record = json.loads((folder / "state.json").read_text())
+        if not isinstance(record, dict) or not all(
+                isinstance(record.get(k), str) and re.fullmatch("[a-z0-9_-]+", record[k])
+                for k in ("provider", "phase")):
+            raise ValueError
+    except FileNotFoundError:
+        record = {}
+    except ValueError:
+        raise SystemExit("Invalid provisioning checkpoint. Inspect self-host/state.json before retrying.")
+
+    phase = record.get("phase", "not-started")
+    profile = (config / "config.json").is_file()
+    if running:
+        hint = "Provisioning is running. Wait for it to finish or check its terminal."
+    elif phase == "not-started":
+        hint = ("A connection profile already exists. Run everyware doctor." if profile else
+                "Preview a target with everyware provision --help.")
+    elif phase in ("creating", "preparing", "acquiring"):
+        hint = "Acquisition may be incomplete. Inspect provider resources before retrying."
+    elif phase == "awaiting-pin" and not record.get("pin"):
+        hint = "Verify the ED25519 fingerprint in the server console, then resume with the same options."
+    elif phase == "ready":
+        hint = "Run everyware connect --check." if profile else "Run everyware setup."
+    else:
+        hint = "Check the server and provider, then resume everyware provision with the original options."
+    # Only report explicitly selected fields. Provider records may contain sensitive paths and keys.
+    result = dict(provider=record.get("provider"), phase=phase, running=running,
+                  profile=profile, next=hint)
+    if args.json:
+        print(json.dumps(result))
+    else:
+        print("Everyware / Local provisioning status")
+        print("Provider:", result["provider"] or "none")
+        print("Last checkpoint:", phase)
+        print("Connection profile:", "saved" if profile else "not configured")
+        print(hint)
+    return 0
+
+
 def discover():
     return {item.name: "providers." + item.name
             for item in pkgutil.iter_modules(providers.__path__)
@@ -23,7 +78,8 @@ def discover():
 
 def parse(argv, available):
     parser = argparse.ArgumentParser(prog="everyware provision", add_help=False, allow_abbrev=False,
-                                     description="Provision a dedicated Freenet peer. Use --plan for an offline preview.")
+                                     description="Provision a dedicated Freenet peer. Use --plan for an offline preview.",
+                                     epilog="Check progress offline with everyware provision status [--json].")
     parser.add_argument("--provider", choices=sorted(available), default="existing",
                         help="select a provider, then add --help for its options")
     selected, _ = parser.parse_known_args(argv)
@@ -80,6 +136,8 @@ def execute(args, provider, plan, path):
 
 
 def main(argv, config):
+    if argv[:1] == ["status"]:
+        return status(argv[1:], config)
     args, provider = parse(argv, discover())
     plan = provider.plan(args)
     require(re.fullmatch("[a-z_][a-z0-9_-]{0,31}", plan.user), "Invalid SSH login")

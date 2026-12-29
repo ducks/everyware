@@ -1,9 +1,7 @@
 # Provision your own Freenet peer
 
-This development feature is available from the source checkout and packages
-built from it. The published 20261229 client predates provisioning. On your
-Linux workstation, use `./scripts/everyware` or install the complete command
-with `make install-connect`. Use Python 3.10+, OpenSSH and a dedicated
+Install [Everyware 20261229.1 or later](../README.md#install-connect) or
+run `./scripts/everyware` from a checkout on your Linux workstation. Use Python 3.10+, OpenSSH and a dedicated
 server with console access. Load a passphrase-protected Ed25519 identity
 in your SSH agent before starting.
 
@@ -102,6 +100,18 @@ everyware connect
 
 Open http://127.0.0.1:7509/ or stop the tunnel and run
 `everyware connect tributary` to start an installed app.
+
+## Check progress
+
+From another terminal using the same configuration directory, run
+`everyware provision status`. Add `--json` for scripts. This reads the last
+saved checkpoint and checks the local process lock. It can run while
+provisioning is waiting for input. It never calls a provider or opens SSH.
+
+A successful status command means the local report was readable. Check
+`phase` for `ready`, then use `everyware connect --check` after setup to
+confirm the tunnel and dashboard are reachable now. If an acquisition
+was interrupted, check your provider account before trying again.
 
 ## Recovery
 
