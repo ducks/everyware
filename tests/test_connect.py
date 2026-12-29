@@ -110,7 +110,8 @@ exit 255
                 self.end_headers()
 
         server = self.enterContext(HTTPServer(("127.0.0.1", 0), Dashboard))
-        thread = threading.Thread(target=server.handle_request, daemon=True)
+        thread = threading.Thread(target=server.serve_forever, args=(0.02,), daemon=True)
+        self.addCleanup(server.shutdown)
         thread.start()
         self.ssh.write_text('#!/bin/sh\necho $$ > "$HOME/pid"\necho ready\nexec sleep 20\n')
         return str(server.server_port)
@@ -151,9 +152,37 @@ exit 255
         self.assertIn("missing-app", result.stderr)
         self.assert_tunnel_closed()
 
-    def test_lost_tunnel_stops_app(self):
+    def test_reconnect_preserves_app_and_exit_code(self):
         port = self.app_tunnel()
         result = self.invoke("--port", port, "sh", "-c",
+                             'echo started; old=$(cat "$HOME/pid"); kill "$old"; '
+                             'while [ "$(cat "$HOME/pid")" = "$old" ]; do sleep .05; done; '
+                             'sleep .2; exit 9')
+        self.assertEqual(result.returncode, 9, result.stderr)
+        self.assertEqual(result.stdout, "started\n")
+        self.assertIn("Reconnected", result.stderr)
+        self.assert_tunnel_closed()
+
+    def test_exit_during_backoff(self):
+        port = self.app_tunnel()
+        result = self.invoke("--port", port, "sh", "-c",
+                             'kill "$(cat "$HOME/pid")"; sleep .4; exit 8')
+        self.assertEqual(result.returncode, 8)
+        self.assertNotIn("Reconnected", result.stderr)
+        self.assert_tunnel_closed()
+
+    def test_revoked_access_stops_retrying(self):
+        port = self.app_tunnel()
+        self.ssh.write_text('#!/bin/sh\nif test -f "$HOME/pid"; then echo "Permission denied" >&2; exit 255; fi\n'
+                            'echo $$ > "$HOME/pid"\necho ready\nsleep .3\nexit 255\n')
+        result = self.invoke("--port", port)
+        self.assertEqual(result.returncode, 1, result.stderr)
+        self.assertIn("Reconnect refused", result.stderr)
+        self.assertEqual(result.stderr.count("Reconnecting"), 1)
+
+    def test_lost_tunnel_stops_app(self):
+        port = self.app_tunnel()
+        result = self.invoke("--no-reconnect", "--port", port, "sh", "-c",
                              'echo $$ > "$HOME/app"; kill "$(cat "$HOME/pid")"; exec sleep 20')
         self.assertEqual(result.returncode, 1, result.stderr)
         self.assertIn("SSH disconnected", result.stderr)

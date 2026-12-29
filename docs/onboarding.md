@@ -79,6 +79,13 @@ in a separate browser profile. Check for peer connections, then try
 opening Atlas from the dashboard. A new peer may need time to connect.
 You can complete this check without publishing anything.
 
+If the tunnel drops, leave the terminal open. Connect retries automatically
+up to ten times. Your app may need to refresh after reconnection. For a
+passphrase-protected key, load it into your SSH agent before connecting.
+Retries cannot prompt for a passphrase while the app owns the terminal.
+If access is denied, the host key changes or retries run out, Connect exits
+and stops the app. The initial connection and `--check` are single attempts.
+
 To disconnect, close your app tabs and press **Ctrl-C** in the terminal.
 
 ### Open a terminal app

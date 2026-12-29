@@ -15,6 +15,7 @@ import shutil
 import signal
 import subprocess
 import sys
+import time
 
 VERSION = "20261229.dev.1"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "everyware"
@@ -28,10 +29,10 @@ def port(value):
     raise argparse.ArgumentTypeError("choose a local port from 1024 to 65535")
 
 
-def command(args):
+def command(args, retry=False):
     # LocalCommand emits a fixed marker only after authentication and binding.
     # Do not probe an unrelated service if the requested port is already busy.
-    interactive = args.pinned and sys.stdin.isatty()
+    interactive = not retry and args.pinned and sys.stdin.isatty()
     ssh = ["ssh", "-F", "/dev/null", "-N", "-T", "-a", "-x",
            "-o", "StrictHostKeyChecking=yes", "-o", "BatchMode=no" if interactive else "BatchMode=yes",
            "-o", "IdentitiesOnly=yes", "-i", str(args.identity),
@@ -70,49 +71,102 @@ def stop(child):
             child.wait()
 
 
-def launch(argv, ssh, url):
-    # Inherit the terminal and pass arguments directly, without a shell.
-    app = subprocess.Popen(argv, env={**os.environ, "EVERYWARE_URL": url})
+class AppExited(Exception):
+    pass
+
+
+def wait_for_app(app, seconds):
+    if app is None:
+        time.sleep(seconds)
+        return
     try:
-        while True:
-            try:
-                status = app.wait(timeout=0.2)
-                return status if status >= 0 else 128 - status
-            except subprocess.TimeoutExpired:
-                if ssh.poll() is not None:
-                    raise RuntimeError("SSH disconnected. Stopping the app")
-    finally:
-        stop(app)
+        app.wait(timeout=seconds)
+    except subprocess.TimeoutExpired:
+        return
+    raise AppExited
+
+
+def ready(ssh, args, app):
+    timeout = 120 if args.pinned and sys.stdin.isatty() else 20
+    deadline = time.monotonic() + timeout
+    with selectors.DefaultSelector() as selector:
+        selector.register(ssh.stdout, selectors.EVENT_READ)
+        while not selector.select(timeout=0.2):
+            if app and app.poll() is not None:
+                raise AppExited
+            if time.monotonic() >= deadline:
+                raise RuntimeError("SSH setup timed out")
+        if ssh.stdout.readline() != b"ready\n":
+            raise RuntimeError("SSH setup failed. Check the host key, identity and local port")
+    check_dashboard(args.port)
+    if ssh.poll() is not None:
+        raise RuntimeError("SSH disconnected during setup")
 
 
 def connect(args):
     if not args.identity.is_file():
         raise RuntimeError(f"no SSH identity at {args.identity}. Use --identity PATH")
-    with subprocess.Popen(command(args), stdin=subprocess.DEVNULL,
-                          stdout=subprocess.PIPE) as ssh:
-        try:
-            with selectors.DefaultSelector() as selector:
-                selector.register(ssh.stdout, selectors.EVENT_READ)
-                if not selector.select(timeout=120 if args.pinned and sys.stdin.isatty() else 20):
-                    raise RuntimeError("SSH setup timed out")
-                if ssh.stdout.readline() != b"ready\n":
-                    raise RuntimeError("SSH setup failed. Check the host key, identity and local port")
-            check_dashboard(args.port)
-            if ssh.poll() is not None:
-                raise RuntimeError("SSH disconnected during setup")
-            url = f"http://{LOCAL}:{args.port}/"
-            print(f"Connected to Everyware at {url}", flush=True,
-                  file=sys.stderr if args.app else sys.stdout)
-            if args.app:
-                return launch(args.app, ssh, url)
-            if args.check:
-                print("Dashboard responded. Closing the tunnel.")
-                return 0
-            print("Press Ctrl-C to disconnect.", flush=True)
-            if ssh.wait() != 0:
-                raise RuntimeError("SSH disconnected. Run everyware connect again")
-        finally:
-            stop(ssh)
+    url = f"http://{LOCAL}:{args.port}/"
+    app = None
+    attempts = 0
+    try:
+        while True:
+            if attempts:
+                delay = min(2 ** (attempts - 1), 30)
+                print(f"Reconnecting in {delay}s (attempt {attempts}/10)", file=sys.stderr)
+                wait_for_app(app, delay)
+            # Never prompt over a running app. Keep retry errors separate from its terminal.
+            with tempfile.TemporaryFile() as errors, subprocess.Popen(
+                    command(args, retry=bool(attempts)), stdin=subprocess.DEVNULL,
+                    stdout=subprocess.PIPE, stderr=errors if attempts else None) as ssh:
+                try:
+                    try:
+                        ready(ssh, args, app)
+                    except (OSError, RuntimeError, http.client.HTTPException) as error:
+                        if not attempts:
+                            raise
+                        stop(ssh)
+                        errors.seek(0)
+                        reason = errors.read().lower()
+                        if any(marker in reason for marker in (
+                                b"permission denied", b"host key verification failed",
+                                b"host identification has changed", b"address already in use",
+                                b"bad permissions", b"no matching host key")):
+                            raise RuntimeError("Reconnect refused. Check access, SSH agent, host key and port") from error
+                        if attempts >= 10:
+                            raise RuntimeError(f"Reconnect failed after 10 attempts: {error}") from error
+                        attempts += 1
+                        continue
+                    if attempts:
+                        print("Reconnected to Everyware", file=sys.stderr)
+                    else:
+                        print(f"Connected to Everyware at {url}", flush=True,
+                              file=sys.stderr if args.app else sys.stdout)
+                        if args.check:
+                            print("Dashboard responded. Closing the tunnel.")
+                            return 0
+                        if args.app:
+                            app = subprocess.Popen(args.app, env={**os.environ, "EVERYWARE_URL": url})
+                        else:
+                            print("Press Ctrl-C to disconnect.", flush=True)
+                    if app:
+                        while ssh.poll() is None:
+                            wait_for_app(app, 0.2)
+                        if app.poll() is not None:
+                            raise AppExited
+                    else:
+                        ssh.wait()
+                    if args.no_reconnect:
+                        raise RuntimeError("SSH disconnected")
+                    print(f"SSH disconnected (exit {ssh.returncode}).", file=sys.stderr)
+                    attempts = 1
+                finally:
+                    stop(ssh)
+    except AppExited:
+        return app.returncode if app.returncode >= 0 else 128 - app.returncode
+    finally:
+        if app:
+            stop(app)
 
 
 def interrupt(signum, frame):
@@ -256,6 +310,7 @@ def main():
         action.add_argument("--identity", type=Path, help="path to an existing SSH key")
     client.add_argument("--port", type=port, default=7509, help="local TCP port (default 7509)")
     client.add_argument("--wireguard", action="store_true", help="use a running scripts/management")
+    client.add_argument("--no-reconnect", action="store_true", help="exit on the first tunnel drop")
     client.add_argument("--check", action="store_true", help="verify the tunnel and dashboard, then exit")
     client.add_argument("app", nargs=argparse.REMAINDER, metavar="APP",
                         help="local command and arguments, after all Everyware options")
