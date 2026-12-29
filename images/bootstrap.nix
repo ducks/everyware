@@ -4,7 +4,7 @@
   system.stateVersion = "26.11";
   nix.settings.experimental-features = [ "nix-command" "flakes" ];
   networking = {
-    hostName = "everyware-pilot";
+    hostName = "everyware-bootstrap";
     useDHCP = false;
     useNetworkd = true;
     enableIPv6 = false;

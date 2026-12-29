@@ -4,10 +4,11 @@ FLAGS ?= --offline
 .DEFAULT_GOAL := help
 .PHONY: help check policy lab unit build
 help:
-	@echo 'connect, install-connect, check (offline), unit, policy, lab, fixtures, vm, build (configured VPS only). See docs/operations.md and make do-help.'
+	@echo 'connect, install-connect, package-connect, check (offline), unit, policy, lab, fixtures, vm, build (configured VPS only). See docs/operations.md and make do-help.'
 	@echo "site, site-preview, site-test, site-browser. See site/README.md."
 unit:
 	bash -n scripts/peer
+	bash -n scripts/host
 	bash -n scripts/management
 	bash -n scripts/vault
 	python3 -m unittest discover -s tests
@@ -21,7 +22,7 @@ lab:
 	unshare -Urn env -i PATH="$$f/bin:$$d/bin:$$PATH" python3 tests/lab.py
 check: unit lab
 build:
-	$(NIX) build --no-link --print-out-paths .#nixosConfigurations.pilot.config.system.build.toplevel
+	scripts/host build
 .PHONY: vm
 vm:
 	$(NIX) build --no-link -L --impure --file tests/vm.nix
@@ -33,12 +34,19 @@ fixtures:
 
 include Makefile.do
 
-.PHONY: connect install-connect
+.PHONY: connect install-connect package-connect
 PREFIX ?= $(HOME)/.local
 connect:
 	@./scripts/everyware connect
 install-connect:
 	install -Dm755 scripts/everyware "$(DESTDIR)$(PREFIX)/bin/everyware"
+package-connect:
+	@set -euo pipefail; \
+	version=$$(./scripts/everyware --version); \
+	dir="result-connect/$${version#everyware }"; \
+	install -Dm755 scripts/everyware "$$dir/everyware"; \
+	(cd "$$dir" && sha256sum everyware > SHA256SUMS && sha256sum -c SHA256SUMS); \
+	echo "Standalone Connect client in $$dir/"
 
 .PHONY: site site-preview site-test site-browser
 site:

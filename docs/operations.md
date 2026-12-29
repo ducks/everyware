@@ -1,7 +1,6 @@
 # Operator handbook
 
-See the [bootstrap record](validation.md#frankfurt-bootstrap). Use only the designated, authorized
-pilot VPS. Do not use an existing host. Public participation and publication
+See the [bootstrap record](validation.md#frankfurt-bootstrap). Use a dedicated, authorized VPS. Do not use an existing host. Public participation and publication
 require separate approval. Never put credentials, state or archives in Git
 or pass secret material to Nix.
 
@@ -12,11 +11,15 @@ or pass secret material to Nix.
    Record the [published policy review](vps-plan.md#policy-decision-before-purchase)
    for peer routing, third-party storage and abuse handling. Follow any
    explicit restrictions and permission requirements.
-2. From the provider console or authorized installer, install stock NixOS
+2. From a fresh checkout run `cp -R hosts/example hosts/local` once.
+   If `hosts/local` already exists, review it instead of copying over it.
+   This ignored directory selects the operator target. Back it up privately.
+   The two Nix files are copied to the Nix store and the server. Use only
+   public configuration there. From the provider console or authorized installer, install stock NixOS
    with the verified disk layout. Do not format an existing volume. Save
    `nixos-generate-config --show-hardware-config` output, check root UUID,
    EFI/GRUB, NIC name, DHCP/static routes, MTU, DNS and clock. Replace
-   `hosts/pilot/hardware.nix` including the correct boot loader. Match
+   `hosts/local/hardware.nix` including the correct boot loader. Match
    `system.stateVersion` to first install. Require public IPv4 on the NIC.
    Confirm the pinned unstable nixpkgs security posture before activation.
 3. On the base system retain console and current access. Add operator with
@@ -39,18 +42,17 @@ systemd-creds decrypt /etc/credstore.encrypted/wg.key - | wg pubkey
 5. Configure the management device with address 10.77.0.2/32, server public
    key, endpoint VPS_IP:51820, AllowedIPs 10.77.0.1/32 and optional
    PersistentKeepalive 25. Check for route conflicts. Set `adminKey`,
-   `managerKey` (client public key), `interface` and `publicIPv4` in
-   `hosts/pilot/default.nix`. Leave `enablePeer = false`. Allow WAN UDP
+   `managerKey` (client public key), `serverKey` (server public key), `interface` and `publicIPv4` in
+   `hosts/local/default.nix`. Leave `enablePeer = false`. Allow WAN UDP
    51820 at the provider. Run `make check` and `make build` after review.
-6. Transfer only flake.nix, flake.lock, modules, hosts/pilot and the two
-   scripts archive.py and metrics.py to a root-only directory on the new
-   host using the verified initial channel. From there, with console open,
-   run `sudo nixos-rebuild test --flake "path:$PWD#pilot"`. Remove any
+6. Transfer the tar stream from `scripts/host bundle` over the verified
+   initial channel. Extract it into a fresh root-only directory on the host. From there, with console open,
+   run `sudo nixos-rebuild test --flake "path:$PWD#peer"`. Remove any
    temporary wg0 before activation from console. Verify `wg show`, new
    tunnel login, sudo and the selected public SSH policy. If locked out, reboot
    into the untouched boot generation via console. Only after fresh access
    succeeds run `scripts/peer create` from the operator checkout to switch.
-   Recheck after reboot. Keep the Frankfurt roaming SSH rule while publicSSH is enabled.
+   Recheck after reboot. Keep the cloud SSH rule consistent with `publicSSH`.
 7. After public network approval, allow UDP 31337 and set `enablePeer = true`.
    Review diffs, use `scripts/peer test` then `scripts/peer create`. Both can
    start the peer. Confirm version, sockets and neighbors. Deployment copies
@@ -67,7 +69,7 @@ The first uses the pinned wireproxy and age packages. It decrypts
 ~/.config/everyware/manager.age with the operator SSH identity and binds
 127.0.0.1:17722 to forward SSH over WireGuard without changing VPN routes.
 Back up the encrypted client file separately from the SSH private key.
-After server key rotation update the public key in scripts/management.
+After server key rotation update the public `serverKey` in `hosts/local/default.nix`.
 Use `EVERYWARE_ACCESS=native` only with a native wg0 and a verified
 known_hosts entry for 10.77.0.1. Stop foreground clients with Ctrl-C.
 
@@ -145,6 +147,7 @@ scripts/peer restore /secure/pilot.gpg "$TRUSTED_SHA256"
   A system rollback alone does not revert data.
 - Delete only after export acceptance. Stop, switch with enablePeer false,
   remove provider UDP 31337, verify the unit is gone and run
-  `scripts/peer delete ERASE-PILOT-STATE`. Retire stale generations,
+  `scripts/peer delete` with a confirmation argument formed from `ERASE-`,
+  the verified public IPv4 address and `-STATE`. Retire stale generations,
   snapshots, archives, SSH and WireGuard access under an agreed schedule.
   File removal does not guarantee SSD erasure or remove published replicas.

@@ -1,10 +1,17 @@
-<p>Close your laptop and the node keeps running. That’s the idea behind Everyware, a managed Freenet peer for one person at a time.</p>
+<p>Your apps run on your device. Your Freenet node runs on a dedicated server and stays connected when you close your laptop. We’re testing this setup with a single operator. Public enrollment is closed.</p>
 $flow
-<h2><span class="metadata">01 /</span> Connect</h2>
-<p>You’d use a key on your device to open a private tunnel with Everyware Connect. Open the dashboard in your browser and use Freenet apps through that connection. Close the tunnel when you’re done.</p>
-<h2><span class="metadata">02 /</span> Leave the machine to us</h2>
-<p>We’d configure the server, apply updates and check the node’s health. Our operator pilot has connected to Freenet and retrieved apps through a tunnel. We’ve tested separate customer keys in an isolated lab.</p>
-<h2><span class="metadata">03 /</span> Keep the keys</h2>
-<p>Keep your publishing keys on your own device and make independent backups. The server operator can access node data. A private connection alone doesn’t make you anonymous.</p>
+<h2><span class="metadata">01 /</span> Pair your device</h2>
+<p>On Linux, run setup once. Paste your invitation at the hidden prompt and check the server fingerprint with your operator. Connect registers a public key. The private key stays on your device.</p>
+<pre class="terminal"><code>everyware setup</code></pre>
+<h2><span class="metadata">02 /</span> Open a tunnel</h2>
+<p>Connect checks the dashboard before showing you its local address. Open that address in your browser. Press Ctrl-C in the terminal when you’re done.</p>
+<pre class="terminal"><code>everyware connect
+<samp>Connected to Everyware at http://127.0.0.1:7509/
+Press Ctrl-C to disconnect.</samp></code></pre>
+<h2><span class="metadata">03 /</span> Or launch an app</h2>
+<p>For River chat, install Tributary and riverctl on your laptop. This command opens the tunnel and starts Tributary. Quit the app and the tunnel closes. Your node stays online.</p>
+<pre class="terminal"><code>everyware connect tributary</code></pre>
+<h2>Who has access?</h2>
+<p>While connected, other programs on your device can use the Freenet API. The server operator can access node data. Keep publishing keys and independent backups on your own device. A private tunnel alone doesn’t make you anonymous.</p>
 <p>We’re still testing recovery, migration and the cost of running a dedicated node.</p>
 <a class="row" href="/network/">How your node connects →</a>

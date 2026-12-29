@@ -1,6 +1,6 @@
 let
   flake = builtins.getFlake (toString ../.);
-  test = enabled: (flake.nixosConfigurations.pilot.extendModules {
+  test = enabled: ((flake.lib.mkHost ../hosts/example).extendModules {
     modules = [ ({ lib, ... }: {
       everyware = lib.mkForce {
         interface = "eth0";

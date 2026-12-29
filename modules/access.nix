@@ -16,6 +16,11 @@ in {
     };
     adminKey = option str;
     managerKey = option str;
+    serverKey = lib.mkOption {
+      type = nullOr (strMatching "[A-Za-z0-9+/]{42}[AEIMQUYcgkosw048]=");
+      default = null;
+      description = "WireGuard server public key for the management client.";
+    };
     autoStart = lib.mkOption { type = lib.types.bool; default = true; };
     publicSSH = lib.mkEnableOption "operator key login on the WAN interface";
     enablePeer = lib.mkEnableOption "public Freenet participation";

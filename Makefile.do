@@ -1,11 +1,10 @@
 # Included by the root Makefile. Also works as make -f Makefile.do.
 DO_SIZE := s-2vcpu-4gb
-DO_REGION ?= fra1
-export DO_REGION DO_SIZE
+export DO_NAME DO_REGION DO_SIZE
 
 .PHONY: do-help do-plan do-test do-discover do-catalog do-preflight do-prepare do-create do-status do-roam do-lock do-open-peer do-close-peer do-destroy
 do-help:
-	@echo 'Offline: do-plan do-test do-integration'
+	@echo 'Offline: do-plan (set DO_NAME and DO_REGION), do-test, do-integration'
 	@echo 'Local image build and boot test: do-image do-image-check'
 	@echo 'Read-only account access: do-discover do-catalog do-preflight do-status'
 	@echo 'Live changes: do-prepare do-create do-roam do-lock do-open-peer do-close-peer do-destroy'

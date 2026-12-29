@@ -7,17 +7,33 @@ sys.path.insert(0, "scripts")
 import digitalocean as do
 
 
-class Pilot(unittest.TestCase):
+class Deployment(unittest.TestCase):
     def setUp(self):
         self.enterContext(patch.dict(os.environ, dict(
-            DO_REGION="fra1", DO_SIZE="s-2vcpu-4gb", DO_ID="44", DO_CONTEXT="test",
+            DO_NAME="everyware-test", DO_REGION="nyc3", DO_SIZE="s-2vcpu-4gb", DO_ID="44", DO_CONTEXT="test",
             DO_ADMIN_IP="8.8.8.8", DO_IMAGE_ID="22", DO_KEY_ID="33"), clear=True))
+        self.name = os.environ["DO_NAME"]
         self.cli = self.enterContext(patch.object(do, "cli"))
 
     def test_plan_offline(self):
         with patch("builtins.print"):
             do.main("plan")
         self.cli.assert_not_called()
+
+    def test_target_required_before_account_access(self):
+        for key, invalid in (("DO_REGION", ""), ("DO_NAME", ""), ("DO_NAME", "../other"),
+                             ("DO_REGION", "bad region")):
+            with patch.dict(os.environ, {key: invalid}):
+                with self.assertRaisesRegex(SystemExit, key):
+                    do.main("status")
+        self.cli.assert_not_called()
+
+    def test_region_mismatch_blocks_destroy(self):
+        os.environ["DO_CONFIRM"] = "destroy-44"
+        self.cli.return_value = dict(id=44, name=self.name, tags=[self.name], region=dict(slug="ams3"))
+        with self.assertRaisesRegex(SystemExit, "Wrong Droplet"):
+            do.main("destroy")
+        self.cli.assert_called_once_with("droplet", "get", "44")
 
     def test_changes_require_specific_confirmation(self):
         for action in ("prepare", "create", "roam", "lock", "open-peer", "close-peer", "destroy"):
@@ -36,7 +52,7 @@ class Pilot(unittest.TestCase):
     def test_discover_ui_droplet(self):
         self.cli.side_effect = [
             [dict(id=22, type="custom"), dict(id=23, type="snapshot")],
-            [dict(id=44, name="ui-name", status="active", region=dict(slug="fra1"),
+            [dict(id=44, name="ui-name", status="active", region=dict(slug="nyc3"),
                   image=dict(id=22)), dict(name="unrelated", image=dict(id=23))]]
         with patch("builtins.print") as output:
             do.main("discover")
@@ -46,16 +62,16 @@ class Pilot(unittest.TestCase):
                          [("image", "list-user"), ("droplet", "list")])
 
     def test_price_and_duplicate(self):
-        size = dict(slug="s-2vcpu-4gb", regions=["fra1"], memory=4096, vcpus=2,
+        size = dict(slug="s-2vcpu-4gb", regions=["nyc3"], memory=4096, vcpus=2,
                     disk=80, transfer=4, price_monthly=24, available=True)
         image = dict(id=22, status="available", type="custom", public=False,
-                     regions=["fra1"], min_disk_size=10)
+                     regions=["nyc3"], min_disk_size=10)
         key = dict(id=33, public_key="ssh-ed25519 example")
-        os.environ["DO_CONFIRM"] = "create-" + do.NAME
+        os.environ["DO_CONFIRM"] = "create-" + self.name
         for responses, message in [
             ([[dict(size, price_monthly=25)]], "price"),
             ([[size], dict(image, public=True)], "private"),
-            ([[size], image, key, [dict(name=do.NAME)]], "already exists"),
+            ([[size], image, key, [dict(name=self.name)]], "already exists"),
             ([[size], image, key, [dict(name="ui", image=dict(id=22))]], "already exists"),
         ]:
             self.cli.side_effect = responses
@@ -64,9 +80,9 @@ class Pilot(unittest.TestCase):
 
     def test_wrong_identity(self):
         os.environ["DO_CONFIRM"] = "destroy-44"
-        for d in [dict(id=45, name=do.NAME, tags=[do.NAME]),
-                  dict(id=44, name="other", tags=[do.NAME]),
-                  dict(id=44, name=do.NAME, tags=[])]:
+        for d in [dict(id=45, name=self.name, tags=[self.name]),
+                  dict(id=44, name="other", tags=[self.name]),
+                  dict(id=44, name=self.name, tags=[])]:
             self.cli.reset_mock()
             self.cli.return_value = [d]
             with self.assertRaisesRegex(SystemExit, "Wrong Droplet"):
@@ -75,8 +91,8 @@ class Pilot(unittest.TestCase):
 
     def test_no_public_peer_with_ssh_or_shared_tag(self):
         os.environ["DO_CONFIRM"] = "open-peer-44"
-        d = dict(id=44, name=do.NAME, tags=[do.NAME])
-        fw = dict(name=do.NAME, tags=[do.NAME], status="succeeded", id="fw",
+        d = dict(id=44, name=self.name, tags=[self.name], region=dict(slug="nyc3"))
+        fw = dict(name=self.name, tags=[self.name], status="succeeded", id="fw",
                   inbound_rules=[dict(protocol="tcp", ports="22", sources={"addresses": ["8.8.8.8"]})])
         for resources, message in [([d, d], "only this"), ([d], "Unexpected inbound")]:
             self.cli.side_effect = [[d], [fw], resources, [fw]]
@@ -85,8 +101,8 @@ class Pilot(unittest.TestCase):
 
     def test_roaming_ssh(self):
         os.environ["DO_CONFIRM"] = "roam-44"
-        d = dict(id=44, name=do.NAME, tags=[do.NAME])
-        fw = dict(name=do.NAME, tags=[do.NAME], status="succeeded", id="fw",
+        d = dict(id=44, name=self.name, tags=[self.name], region=dict(slug="nyc3"))
+        fw = dict(name=self.name, tags=[self.name], status="succeeded", id="fw",
                   inbound_rules=[dict(protocol="tcp", ports="22", sources={"addresses": ["8.8.8.8"]}),
                                  dict(protocol="udp", ports="51820", sources={"addresses": ["0.0.0.0/0"]})],
                   outbound_rules=[dict(protocol=p, ports="0", destinations={"addresses": ["0.0.0.0/0"]})
@@ -103,10 +119,10 @@ class Pilot(unittest.TestCase):
             do.main("roam")
 
     def test_peer_with_explicit_roaming(self):
-        d = dict(id=44, name=do.NAME, tags=[do.NAME])
+        d = dict(id=44, name=self.name, tags=[self.name], region=dict(slug="nyc3"))
         rules = [dict(protocol=p, ports=port, sources={"addresses": ["0.0.0.0/0"]})
                  for p, port in [("tcp", "22"), ("udp", "51820")]]
-        fw = dict(name=do.NAME, tags=[do.NAME], status="succeeded", id="fw", inbound_rules=rules)
+        fw = dict(name=self.name, tags=[self.name], status="succeeded", id="fw", inbound_rules=rules)
         for action, verb in [("open-peer", "add-rules"), ("close-peer", "remove-rules")]:
             os.environ.update(DO_CONFIRM=action + "-44", DO_ROAMING_SSH="1")
             self.cli.side_effect = [d, [fw], [d], [fw], []]

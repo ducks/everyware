@@ -1,0 +1,32 @@
+#!/usr/bin/env bash
+# Stage a small path flake. Git flakes omit local configuration, while using
+# the entire checkout as a path flake would copy unrelated operator files.
+set -euo pipefail
+cd "$(dirname "$0")/.."
+files=(flake.nix flake.lock modules/{access,peer}.nix scripts/{archive,metrics}.py
+       hosts/local/{default,hardware}.nix)
+for file in "${files[@]}"; do
+  if [[ ! -f $file || -L $file ]]; then
+    echo "Missing regular file $file. Configure hosts/local as described in docs/operations.md." >&2
+    exit 2
+  fi
+done
+bundle() { tar -cf - "${files[@]}"; }
+if [[ ${1:-} == bundle ]]; then bundle; exit; fi
+stage=$(mktemp -d)
+trap 'rm -rf -- "$stage"' EXIT
+bundle | tar -xf - -C "$stage"
+nixcmd=(nix --extra-experimental-features 'nix-command flakes')
+host="path:$stage#nixosConfigurations.peer.config"
+case ${1:-} in
+  address)
+    address=$("${nixcmd[@]}" eval --offline --raw "$host.everyware.publicIPv4")
+    python3 -c 'import ipaddress, sys
+ip = ipaddress.IPv4Address(sys.argv[1])
+if not ip.is_global or ip.is_multicast:
+    sys.exit("Configure a public IPv4 in hosts/local/default.nix")
+print(ip)' "$address" ;;
+  server-key) "${nixcmd[@]}" eval --offline --raw "$host.everyware.serverKey" ;;
+  build) "${nixcmd[@]}" build --no-link --print-out-paths "$host.system.build.toplevel" ;;
+  *) echo "Usage: scripts/host address|server-key|build|bundle" >&2; exit 2 ;;
+esac

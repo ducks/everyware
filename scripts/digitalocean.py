@@ -1,4 +1,4 @@
-"""DigitalOcean adapter for the single Everyware pilot."""
+"""DigitalOcean adapter for one explicitly selected Everyware peer."""
 import ipaddress
 import json
 import os
@@ -6,7 +6,6 @@ import re
 import subprocess
 import sys
 
-NAME = "everyware-pilot"
 WG = "protocol:udp,ports:51820,address:0.0.0.0/0"
 PEER = "protocol:udp,ports:31337,address:0.0.0.0/0"
 EGRESS = ("protocol:tcp,ports:all,address:0.0.0.0/0 "
@@ -58,9 +57,9 @@ def catalog():
             print(resource, json.dumps({f: row.get(f) for f in fields}))
 
 
-def matches(droplet, image_ids):
-    return (NAME in (droplet.get("tags") or []) or
-            "everyware" in droplet["name"].lower() or
+def matches(droplet, image_ids, name):
+    return (name in (droplet.get("tags") or []) or
+            droplet["name"].lower() == name or
             str((droplet.get("image") or {}).get("id")) in image_ids)
 
 
@@ -68,7 +67,8 @@ def discover():
     images = [i for i in cli("image", "list-user")
               if i.get("type") == "custom" and not i.get("public")]
     ids = {str(i["id"]) for i in images}
-    droplets = [d for d in cli("droplet", "list") if matches(d, ids)]
+    droplets = [d for d in cli("droplet", "list")
+                if "everyware" in d["name"].lower() or matches(d, ids, os.getenv("DO_NAME"))]
     print(json.dumps({
         "private_custom_images": [{k: i.get(k) for k in ("id", "name", "status", "regions")}
                                   for i in images],
@@ -78,10 +78,10 @@ def discover():
     }, indent=2))
 
 
-def preflight():
-    region, size = value("REGION"), value("SIZE")
+def preflight(name, region):
+    size = value("SIZE")
     image, key = value("IMAGE_ID", r"[1-9]\d*"), value("KEY_ID", r"[1-9]\d*")
-    require(size == "s-2vcpu-4gb", "Only the pilot size is supported")
+    require(size == "s-2vcpu-4gb", "Only the reviewed size is supported")
     offer = one([s for s in cli("size", "list") if s["slug"] == size])
     require(offer["available"] and region in offer["regions"] and
             offer["memory"] == 4096 and offer["vcpus"] == 2 and
@@ -95,12 +95,12 @@ def preflight():
     ssh = one(cli("ssh-key", "get", key))
     require(str(ssh["id"]) == key and ssh["public_key"].startswith("ssh-ed25519 "),
             "Need the operator Ed25519 key")
-    require(not any(matches(d, {image})
-                    for d in cli("droplet", "list")), "Pilot or Droplet using this image already exists. Inspect do-discover.")
+    require(not any(matches(d, {image}, name)
+                    for d in cli("droplet", "list")), "Name, tag or image already exists. Inspect do-discover.")
     print(json.dumps(dict(region=region, monthly_usd=offer["price_monthly"],
                           image=img["name"], fingerprint=ssh["fingerprint"])))
-    return ["droplet", "create", NAME, "--size", size, "--region", region,
-            "--image", image, "--ssh-keys", key, "--tag-name", NAME,
+    return ["droplet", "create", name, "--size", size, "--region", region,
+            "--image", image, "--ssh-keys", key, "--tag-name", name,
             "--droplet-agent=false", "--wait"]
 
 
@@ -121,59 +121,62 @@ def rules(firewall):
     return result
 
 
-def firewall():
+def firewall(name):
     fw = one([f for f in cli("firewall", "list")
-              if f["name"] == NAME or NAME in (f.get("tags") or [])])
-    require(fw["name"] == NAME and fw["tags"] == [NAME] and
+              if f["name"] == name or name in (f.get("tags") or [])])
+    require(fw["name"] == name and fw["tags"] == [name] and
             not fw.get("droplet_ids") and fw["status"] == "succeeded" and
             not fw.get("pending_changes"), "Check dedicated tag firewall and wait for it to settle")
     return fw
 
 
-def existing(did):
+def existing(did, name, region):
     droplet = one(cli("droplet", "get", did))
-    require(str(droplet["id"]) == did and droplet["name"] == NAME and
-            NAME in (droplet.get("tags") or []), "Wrong Droplet ID, name or tag")
+    require(str(droplet["id"]) == did and droplet["name"] == name and
+            name in (droplet.get("tags") or []) and (droplet.get("region") or {}).get("slug") == region,
+            "Wrong Droplet ID, name, tag or region")
     return droplet
 
 
 def main(action):
+    if action == "discover":
+        return discover()
+    if action == "catalog":
+        return catalog()
+    name = value("NAME", r"[a-z](?:[a-z0-9-]{0,61}[a-z0-9])?")
+    region = value("REGION", r"[a-z]+[0-9]+")
     if action == "plan":
-        print(f"{NAME} in {value('REGION')} / {value('SIZE')} / private NixOS image")
+        print(f"{name} in {region} / {value('SIZE')} / private NixOS image")
         print("2 vCPU, 4 GiB, 80 GiB, 4000 GiB monthly transfer, $24/month (~$6/week before extras)")
         print("IPv4 only. Bootstrap SSH from operator /32 and WireGuard UDP 51820.")
         print("Remove WAN SSH after verification. Separate approval for UDP 31337.")
         print("No account access. Availability, pricing and owner authorization pending.")
         return
-    if action == "discover":
-        return discover()
-    if action == "catalog":
-        return catalog()
     if action in ("preflight", "prepare", "create"):
         admin = source()
         if action != "preflight":
-            confirm(action, NAME)
-        command = preflight()
+            confirm(action, name)
+        command = preflight(name, region)
         if action == "preflight":
             return
         if action == "prepare":
-            require(not any(t["name"].lower() == NAME for t in cli("tag", "list")),
+            require(not any(t["name"].lower() == name for t in cli("tag", "list")),
                     "Tag exists. Inspect prior setup before proceeding.")
-            require(not any(f["name"] == NAME for f in cli("firewall", "list")),
+            require(not any(f["name"] == name for f in cli("firewall", "list")),
                     "Firewall already exists")
-            cli("tag", "create", NAME)
-            cli("firewall", "create", "--name", NAME, "--tag-names", NAME,
+            cli("tag", "create", name)
+            cli("firewall", "create", "--name", name, "--tag-names", name,
                 "--inbound-rules", WG + " protocol:tcp,ports:22,address:" + admin,
                 "--outbound-rules", EGRESS)
             print("Firewall requested. Wait for successful application before creation.")
             return
-        fw = firewall()
+        fw = firewall(name)
         expected = {("udp", "51820", "0.0.0.0/0"), ("tcp", "22", admin)}
         require(rules(fw) == expected,
                 "Unexpected bootstrap firewall")
         did = str(one(cli(*command))["id"])
         print("Created billable Droplet", did, "Check do-status before continuing.", flush=True)
-        existing(did)
+        existing(did, name, region)
         attached = one(cli("firewall", "list-by-droplet", did))
         require(attached["id"] == fw["id"] and rules(attached) == expected,
                 "Unexpected firewall after creation. Inspect the Droplet immediately.")
@@ -183,7 +186,7 @@ def main(action):
     did = value("ID", r"[1-9]\d*")
     if action != "status":
         confirm(action, did)
-    droplet = existing(did)
+    droplet = existing(did, name, region)
     if action == "destroy":
         cli("droplet", "delete", did, "--force")
         print("Deletion requested. Check retained firewall, tag, image and billing.")
@@ -193,9 +196,9 @@ def main(action):
         print(json.dumps(dict(id=did, status=droplet["status"], networks=droplet["networks"],
                               firewalls=attached), indent=2))
         return
-    require([str(d["id"]) for d in cli("droplet", "list", "--tag-name", NAME)] == [did],
+    require([str(d["id"]) for d in cli("droplet", "list", "--tag-name", name)] == [did],
             "Tag must select only this Droplet")
-    fw = firewall()
+    fw = firewall(name)
     require(one(attached)["id"] == fw["id"], "Unexpected attached firewall")
     allowed = {("udp", "51820", "0.0.0.0/0")}
     if action in ("open-peer", "close-peer") and os.getenv("DO_ROAMING_SSH") == "1":
@@ -210,7 +213,7 @@ def main(action):
                         and {k: v for k, v in r["destinations"].items() if v}
                         == {"addresses": ["0.0.0.0/0"]} for r in outbound),
                 "Unexpected egress policy")
-        cli("firewall", "update", fw["id"], "--name", NAME, "--tag-names", NAME,
+        cli("firewall", "update", fw["id"], "--name", name, "--tag-names", name,
             "--inbound-rules", WG + " protocol:tcp,ports:22,address:0.0.0.0/0",
             "--outbound-rules", EGRESS)
         print("SSH source change requested. Verify do-status and a new key login.")

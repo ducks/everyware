@@ -63,6 +63,10 @@ Setup will not overwrite an existing profile.
 
 ## Connect again
 
+You can run `"$HOME/.local/bin/everyware" doctor` to check your local
+tools and profile without contacting the server. To test the connection
+and immediately close it, run `"$HOME/.local/bin/everyware" connect --check`.
+
 ```sh
 "$HOME/.local/bin/everyware" connect
 ```
@@ -76,6 +80,21 @@ opening Atlas from the dashboard. A new peer may need time to connect.
 You can complete this check without publishing anything.
 
 To disconnect, close your app tabs and press **Ctrl-C** in the terminal.
+
+### Open a terminal app
+
+You can also open a local app and its tunnel together. Close the previous
+tunnel first. If you have installed Tributary and riverctl, try
+
+```sh
+"$HOME/.local/bin/everyware" connect tributary --doctor --probe
+```
+
+This checks connectivity without opening your rooms. To start the client,
+run `"$HOME/.local/bin/everyware" connect tributary`. Check the displayed
+River profile and endpoint before confirming. Quitting the client closes
+the tunnel. See [Run a local app](../README.md#run-a-local-app) for other
+commands and ports.
 
 ## If something goes wrong
 

@@ -2,13 +2,13 @@
 
 Use `make do-help` or `make -f Makefile.do do-help` from the repository
 root. The adapter uses GNU Make, Python 3.12+ and the installed `doctl`.
-It manages one Droplet named and tagged `everyware-pilot`. The existing
+It manages one Droplet named and tagged with the explicit `DO_NAME`. The existing
 [operator handbook](operations.md) covers the NixOS service and data.
 
 ## Offline checks
 
 ```sh
-make do-plan
+make do-plan DO_NAME=everyware-example DO_REGION=ams3
 make do-test
 make do-integration
 ```
@@ -38,7 +38,8 @@ network, provides no general internet exit and keeps its client API private.
 Third-party content rights, abuse handling and shared resource limits still
 apply. Reassess before opening client access to others.
 
-The default region is Frankfurt (`fra1`), configurable via `DO_REGION`.
+Choose `DO_REGION` from the catalog and a dedicated lowercase `DO_NAME`.
+There is no default target. Existing Droplets must match ID, name, tag and region.
 The [Basic Droplet](https://www.digitalocean.com/pricing/droplets)
 `s-2vcpu-4gb` has 2 shared vCPUs, 4 GiB RAM, 80 GiB disk and 4,000 GiB
 outbound transfer. Its $24/month exceeds the original monthly target.
@@ -108,7 +109,7 @@ channel before connecting as `operator`. Check `sudo -n id -u`, `lsblk`,
 NIC, DNS and routes in the permanent host configuration. Preserve the BIOS
 boot disk, root label and virtio drivers. Use the [handbook](operations.md)
 from the administrative access check onward. Set the reviewed admin public
-key explicitly in the pilot configuration before switching. The permanent
+key explicitly in the local host configuration before switching. The permanent
 configuration does not depend on cloud-init or the temporary /run key.
 Keep a recovery path available through the first reboot.
 
@@ -120,8 +121,9 @@ project independently. Keep output private. The following are templates
 for the authorized operator.
 
 ```sh
-export DO_CONTEXT=everyware DO_REGION=fra1
+export DO_CONTEXT=everyware
 make do-catalog
+export DO_REGION='<selected region slug>' DO_NAME='<dedicated name>'
 export DO_IMAGE_ID='<private image ID>' DO_KEY_ID='<SSH key ID>'
 export DO_ADMIN_IP='<operator public IPv4 without CIDR>'
 make do-preflight
@@ -129,7 +131,7 @@ make do-preflight
 
 Catalog lists regions, the pilot size, user image metadata and SSH key
 fingerprints. Preflight checks price, capacity, region, image metadata,
-Ed25519 key type and duplicate pilot names or tags. Compare the fingerprint
+Ed25519 key type and duplicate Droplet names or tags. Compare the fingerprint
 and image name to trusted records. Metadata cannot prove a working NixOS
 installation. Reserve this tag and serialize all changes.
 
@@ -138,11 +140,11 @@ installation. Reserve this tag and serialize all changes.
 Run each command separately after its corresponding approval. Confirmation
 strings prevent mistakes and convey no authority. Never export DO_CONFIRM.
 
-1. `make do-prepare DO_CONFIRM=prepare-everyware-pilot` creates the dedicated
+1. `make do-prepare DO_CONFIRM=prepare-$DO_NAME` creates the dedicated
    tag and [firewall](https://docs.digitalocean.com/reference/doctl/reference/compute/firewall/create/).
    It allows incoming IPv4 UDP 51820 and temporary TCP 22 from the operator
    /32, with TCP, UDP and ICMP egress. Verify the firewall has settled.
-2. **Billable** — `make do-create DO_CONFIRM=create-everyware-pilot` rechecks
+2. **Billable** — `make do-create DO_CONFIRM=create-$DO_NAME` rechecks
    the inputs and bootstrap firewall and creates one tagged Droplet. It
    disables the Droplet agent and requests no paid backups. Record the ID.
    Export `DO_ID` as that numeric ID and run `make do-status`. Verify the
@@ -152,11 +154,11 @@ strings prevent mistakes and convey no authority. Never export DO_CONFIRM.
 3. Follow the handbook's private bootstrap. Replace the fixture hardware
    and public inputs. Keep `enablePeer = false`. Verify sudo before changing
    access and again in a fresh WireGuard SSH session. Keep rescue access open.
-   Frankfurt uses roaming SSH. After verifying operator-only public key
+   For roaming SSH, after verifying operator-only public key
    authentication and disabled root login, use
    `make do-roam DO_CONFIRM=roam-$DO_ID` with the original DO_ADMIN_IP.
    This replaces the /32 with all IPv4 on TCP 22. Verify a fresh login.
-   Keep `publicSSH = true` for this pilot. Skip lockdown while roaming.
+   Keep `publicSSH = true` while roaming. Skip lockdown while roaming.
    For a future switch to WireGuard-only access set publicSSH to false.
    Run `make do-lock DO_CONFIRM=lock-$DO_ID` to remove the temporary cloud SSH
    rule. Retain the original DO_ADMIN_IP until then. Verify public TCP 22,
