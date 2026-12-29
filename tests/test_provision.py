@@ -1,4 +1,5 @@
 import base64
+import fcntl
 import io
 import json
 import os
@@ -66,9 +67,32 @@ esac""")
         self.assertFalse(self.config.exists())
         self.assertFalse((self.home / "calls").exists())
 
+    def test_status_is_offline_and_read_only(self):
+        result = self.invoke("provision", "status", "--json")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["phase"], "not-started")
+        self.assertFalse(self.config.exists())
+        self.state.parent.mkdir(parents=True)
+        record = dict(phase="creating", provider="digitalocean", identity=str(self.key),
+                      ip=HOST, manager=KEY, context="private-account")
+        self.state.write_text(json.dumps(record))
+        with self.state.with_name("lock").open("w") as lock:
+            fcntl.flock(lock, fcntl.LOCK_EX)
+            result = self.invoke("provision", "status", "--json")
+            self.assertTrue(json.loads(result.stdout)["running"])
+        result = self.invoke("provision", "status")
+        self.assertIn("Inspect provider", result.stdout)
+        for value in (str(self.key), HOST, KEY, "private-account"):
+            self.assertNotIn(value, result.stdout)
+        self.assertEqual(self.state.read_text(), json.dumps(record))
+        self.assertFalse((self.home / "calls").exists())
+        self.state.write_text("invalid")
+        self.assertNotEqual(self.invoke("provision", "status").returncode, 0)
+
     def test_bad_pin_prevents_install_and_setup(self):
         result = self.invoke("provision", *self.options, "--fingerprint", "SHA256:" + "X"*43)
         self.assertIn("mismatch", result.stderr)
+        self.assertIn("fingerprint", self.invoke("provision", "status").stdout)
         self.assertFalse((self.home / "calls").exists())
         self.assertNotEqual(self.invoke("setup").returncode, 0)
         self.assertFalse((self.config / "config.json").exists())
@@ -82,6 +106,7 @@ esac""")
         result = self.invoke("provision", *self.options)
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(self.state.stat().st_mode & 0o777, 0o600)
+        self.assertIn("Run everyware setup", self.invoke("provision", "status").stdout)
         script = (self.home / "deploy").read_text()
         subprocess.run(["bash", "-n"], input=script, text=True, check=True)
         self.assertIn("--network-address " + HOST, script)
@@ -98,6 +123,9 @@ esac""")
         self.assertEqual(profile, dict(host=HOST, user="alice", identity=str(self.key), pinned=True))
         self.assertEqual((self.config / "known_hosts").read_text(), f"{HOST} ssh-ed25519 {KEY}\n")
         self.assertEqual(self.invoke("doctor").returncode, 0)
+        status = json.loads(self.invoke("provision", "status", "--json").stdout)
+        self.assertEqual(status["phase"], "ready")
+        self.assertIn("connect --check", status["next"])
         self.assertNotEqual(self.invoke("provision", *self.options).returncode, 0)
 
     def test_new_provider_is_discovered_and_ambiguous_create_stops(self):

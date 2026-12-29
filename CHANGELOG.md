@@ -1,5 +1,36 @@
 # Everyware releases
 
+## 20261229.1 · 29 December 2026
+
+The Linux download now includes VPS provisioning and offline status.
+Existing Connect profiles continue to work.
+
+- Preview a paid DigitalOcean deployment with
+  `everyware provision --provider digitalocean --region ams3 --plan`.
+  This path needs the private NixOS bootstrap image and a doctl context.
+- Bring a dedicated x86-64 Debian or Ubuntu VPS with
+  `everyware provision --host "$VPS_IP" --user "$SSH_USER" --plan`.
+- Run `everyware provision status` or `everyware provision status --json`
+  to inspect local progress without making a provider request.
+- After provisioning, run `everyware setup`, then `everyware connect --check`.
+
+Read the [provisioning guide](https://github.com/ducks/everyware/blob/20261229.1/docs/provision.md)
+before removing `--plan`. Provisioning enables a public Freenet peer.
+DigitalOcean creation is billable. The new installers have been exercised
+with simulated services. Managed enrollment remains closed.
+
+Download `everyware`, `LICENSE` and `SHA256SUMS` into one directory.
+Use Python 3.10+, OpenSSH and GNU coreutils on Linux.
+
+```sh
+sha256sum -c SHA256SUMS
+install -Dm755 everyware ~/.local/bin/everyware
+~/.local/bin/everyware provision status
+```
+
+The executable is a self-contained Python archive. The release is unsigned.
+Verify the source of the files before installing.
+
 ## 20261229 · 29 December 2026
 
 First public developer preview for Linux. Run a Freenet peer on a dedicated

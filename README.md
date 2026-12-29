@@ -25,22 +25,23 @@ is closed. You can inspect the client and run offline checks without a server.
 | An existing SSH login with local forwarding to the peer | [Save your SSH profile](#operator-access). |
 | A private invitation | [Pair a device](docs/onboarding.md) after installing Connect. |
 
-## Provision a VPS from this checkout
+## Provision a VPS
 
-The development CLI adds [self-hosting](docs/provision.md) to the client.
-The published 20261229 download supports setup and connection only.
+The [20261229.1 release](https://github.com/ducks/everyware/releases/tag/20261229.1) includes [self-hosting](docs/provision.md).
+Use the installed command below or substitute `./scripts/everyware` in a checkout.
 Preview either path without contacting a provider or changing your profile.
 
 ```sh
-./scripts/everyware provision --provider digitalocean --region ams3 --plan
-./scripts/everyware provision --host "$VPS_IP" --user "$SSH_USER" --plan
+everyware provision --provider digitalocean --region ams3 --plan
+everyware provision --host "$VPS_IP" --user "$SSH_USER" --plan
 ```
 
 After reviewing the prerequisites, omit `--plan` to confirm provisioning.
 DigitalOcean creates a paid server from the private NixOS bootstrap image.
 The existing-host path installs a systemd service on a dedicated Debian
 or Ubuntu VPS. Confirm the host fingerprint from your provider console,
-then run `./scripts/everyware setup` and `./scripts/everyware connect --check`.
+then run `everyware setup` and `everyware connect --check`.
+Use `everyware provision status` to see the last local checkpoint and next step.
 [Add a provider](docs/provision.md#adding-a-provider) with one Python module.
 
 ## Install Connect

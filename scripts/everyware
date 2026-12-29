@@ -19,7 +19,7 @@ import sys
 import time
 import zipfile
 
-VERSION = "20261229.1.dev.1"
+VERSION = "20261229.1"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "everyware"
 PROFILE = CONFIG / "config.json"
 LOCAL = "127.0.0.1"
@@ -342,7 +342,7 @@ def main():
     parser = argparse.ArgumentParser(
         prog="everyware", description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
-        epilog="Examples\n  everyware setup\n  everyware doctor\n  everyware connect --check\n"
+        epilog="Examples\n  everyware provision status\n  everyware setup\n  everyware doctor\n  everyware connect --check\n"
                "  everyware connect\n  everyware connect tributary --doctor --probe")
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(required=True, dest="action")
