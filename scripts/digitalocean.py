@@ -78,7 +78,7 @@ def discover():
     }, indent=2))
 
 
-def preflight(name, region):
+def preflight(name, region, managed=()):
     size = value("SIZE")
     image, key = value("IMAGE_ID", r"[1-9]\d*"), value("KEY_ID", r"[1-9]\d*")
     require(size == "s-2vcpu-4gb", "Only the reviewed size is supported")
@@ -95,7 +95,9 @@ def preflight(name, region):
     ssh = one(cli("ssh-key", "get", key))
     require(str(ssh["id"]) == key and ssh["public_key"].startswith("ssh-ed25519 "),
             "Need the operator Ed25519 key")
-    require(not any(matches(d, {image}, name)
+    # A dedicated peer can share its immutable bootstrap image with a known
+    # sibling. Never relax name or tag uniqueness, including for siblings.
+    require(not any(matches(d, set() if (str(d.get("id")), d["name"]) in managed else {image}, name)
                     for d in cli("droplet", "list")), "Name, tag or image already exists. Inspect do-discover.")
     print(json.dumps(dict(region=region, monthly_usd=offer["price_monthly"],
                           image=img["name"], fingerprint=ssh["fingerprint"])))
@@ -138,7 +140,7 @@ def existing(did, name, region):
     return droplet
 
 
-def main(action):
+def main(action, *, created=None, managed=()):
     if action == "discover":
         return discover()
     if action == "catalog":
@@ -156,7 +158,7 @@ def main(action):
         admin = source()
         if action != "preflight":
             confirm(action, name)
-        command = preflight(name, region)
+        command = preflight(name, region, managed)
         if action == "preflight":
             return
         if action == "prepare":
@@ -175,6 +177,9 @@ def main(action):
         require(rules(fw) == expected,
                 "Unexpected bootstrap firewall")
         did = str(one(cli(*command))["id"])
+        require(re.fullmatch("[1-9][0-9]*", did), "Invalid Droplet ID returned")
+        if created:
+            created(did)
         print("Created billable Droplet", did, "Check do-status before continuing.", flush=True)
         existing(did, name, region)
         attached = one(cli("firewall", "list-by-droplet", did))
@@ -209,7 +214,9 @@ def main(action):
                 "Expected restricted bootstrap SSH")
         outbound = fw["outbound_rules"]
         require(len(outbound) == 3 and {r["protocol"] for r in outbound} == {"tcp", "udp", "icmp"}
-                and all(r["ports"] == "0" and r.get("action", "allow") == "allow"
+                and all((r.get("ports") in ("0", "all") or
+                         (r["protocol"] == "icmp" and not r.get("ports")))
+                        and r.get("action", "allow") == "allow"
                         and {k: v for k, v in r["destinations"].items() if v}
                         == {"addresses": ["0.0.0.0/0"]} for r in outbound),
                 "Unexpected egress policy")

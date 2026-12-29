@@ -74,6 +74,11 @@ everyware connect --port 17509 tributary --doctor --probe \
 
 ## Operate a peer
 
+Use the [operator control plane](docs/control-plane.md) to register a request,
+provision a dedicated DigitalOcean peer, verify its host key and issue
+an invitation. `scripts/control --help` lists the commands. Public signup
+and billing remain closed.
+
 Start with the [operator handbook](docs/operations.md) and the
 [architecture and trust model](docs/architecture.md). Each customer gets
 a dedicated peer. The [access guide](docs/customer-access.md) covers

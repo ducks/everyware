@@ -100,8 +100,10 @@ interface naming, console recovery and volume expansion remain pending.
 Run `DO_CONTEXT=default make do-discover` after upload or manual creation.
 This read-only check lists private custom images and candidate Droplets,
 including unrelated machines using private custom images. Match the image ID
-and region before proceeding. Preflight blocks reuse of the same image by a
-second Droplet even when the first has a different name and no tag.
+and region before proceeding. The standalone preflight blocks reuse of
+the same image by a second Droplet. The [operator control plane](control-plane.md)
+allows reuse for recorded siblings matched by context, Droplet ID and name.
+Duplicate names and tags still block creation.
 
 After provisioning, verify the host fingerprint via a trusted provider
 channel before connecting as `operator`. Check `sudo -n id -u`, `lsblk`,

@@ -1,6 +1,8 @@
 """Exercise the installed doctl against an isolated HTTP fixture only."""
 import fcntl
 import json
+import runpy
+from types import SimpleNamespace
 import os
 from pathlib import Path
 import socket
@@ -65,13 +67,19 @@ class Handler(BaseHTTPRequestHandler):
             assert body.get("with_droplet_agent") is False and not body.get("ipv6"), body
             assert body["region"] == "ams3" and body["name"] == name
             droplets.append(dict(id=44, region=dict(slug=body["region"]), name=body["name"], tags=body["tags"],
-                                 status="active", networks={"v4": []}))
+                                 status="active", image=dict(id=22),
+                                 networks={"v4": [dict(ip_address="1.1.1.1", type="public")]}))
             self.reply({"droplet": droplets[0]})
         elif self.path == "/v2/firewalls/abc/rules":
             fw["inbound_rules"].extend(body["inbound_rules"])
             self.reply()
         else:
             raise AssertionError(self.path)
+
+    def do_PUT(self):
+        assert self.path == "/v2/firewalls/abc"
+        fw.update(json.loads(self.rfile.read(int(self.headers["Content-Length"]))))
+        self.reply({"firewall": fw})
 
     def do_DELETE(self):
         if self.path == "/v2/droplets/44":
@@ -113,3 +121,18 @@ with tempfile.TemporaryDirectory() as tmp:
             assert ("udp", "31337", "0.0.0.0/0") in do.rules(fw)
     assert not droplets
     print("Isolated doctl lifecycle passed")
+    fw.clear()
+    tags.clear()
+    name = "ew-demo"
+    control = runpy.run_path("scripts/control")
+    state = Path(tmp) / "state"
+    state.mkdir()
+    control["run"](SimpleNamespace(action="request", customer="demo", region="ams3"), state)
+    control["run"](SimpleNamespace(action="provision", customer="demo", confirm="create-ew-demo"), state)
+    record = json.loads((state / "demo.json").read_text())
+    assert record["phase"] == "awaiting-pin" and record["id"] == "44"
+    os.environ["DO_ID"] = record["id"]
+    control["change"](record, "roam")
+    control["change"](record, "open-peer")
+    assert control["check_target"](record)[1] == {control["WG"], control["PUBLIC"], control["PEER"]}
+    print("Isolated control plane provisioning passed")
