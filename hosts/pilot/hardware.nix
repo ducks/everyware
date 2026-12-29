@@ -10,6 +10,11 @@
     enableIPv6 = false;
     wireguard.useNetworkd = false;
   };
+  # This VPS needs unicast DNS only, including on the VPC interface.
+  services.resolved.settings.Resolve = {
+    LLMNR = "no";
+    MulticastDNS = "no";
+  };
   # Match the observed DHCP leases, gateway and DNS. Precede cloud-init files.
   systemd.network.networks = builtins.listToAttrs (map (name: {
     name = "05-${name}";
