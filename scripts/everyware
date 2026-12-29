@@ -2,6 +2,8 @@
 """Foreground SSH access to the Everyware pilot."""
 import argparse
 import http.client
+import ipaddress
+import re
 from pathlib import Path
 import selectors
 import signal
@@ -30,6 +32,8 @@ def command(args):
            "-L", f"{LOCAL}:{args.port}:{LOCAL}:7509"]
     if args.wireguard:
         return ssh + ["-o", f"HostKeyAlias={HOST}", "-p", "17722", f"operator@{LOCAL}"]
+    if args.customer:
+        return ssh + [f"ew-{args.customer}@{args.host}"]
     return ssh + [f"operator@{HOST}"]
 
 
@@ -82,10 +86,23 @@ def main():
     sub = parser.add_subparsers(required=True)
     client = sub.add_parser("connect", help="forward the private Freenet dashboard and API")
     client.add_argument("--port", type=port, default=7509, help="local TCP port (default 7509)")
-    client.add_argument("--identity", type=Path, default=Path.home() / ".ssh/id_ed25519",
-                        help="operator SSH key (default ~/.ssh/id_ed25519)")
+    client.add_argument("--customer", metavar="ID", help="dedicated peer access ID")
+    client.add_argument("--host", type=ipaddress.IPv4Address, help="assigned customer peer IPv4")
+    client.add_argument("--identity", type=Path, help="SSH key for this connection")
     client.add_argument("--wireguard", action="store_true", help="use a running scripts/management")
     args = parser.parse_args()
+    if args.customer is not None:
+        if not re.fullmatch("[a-z][a-z0-9-]{0,23}", args.customer):
+            parser.error("invalid customer ID")
+        if args.host is None or args.wireguard:
+            parser.error("--customer requires --host and cannot use operator WireGuard")
+        default_key = f"everyware-{args.customer}"
+    else:
+        if args.host is not None:
+            parser.error("--host requires --customer")
+        default_key = "id_ed25519"
+    if args.identity is None:
+        args.identity = Path.home() / ".ssh" / default_key
     signal.signal(signal.SIGTERM, interrupt)
     signal.signal(signal.SIGHUP, interrupt)
     try:

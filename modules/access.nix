@@ -1,11 +1,18 @@
 { config, lib, pkgs, ... }:
 let
   c = config.everyware;
+  enabled = c.customerId != null;
+  account = if enabled then "ew-${c.customerId}" else "ew-disabled";
   option = type: lib.mkOption { inherit type; };
 in {
   options.everyware = with lib.types; {
     interface = option (strMatching "[a-zA-Z0-9_-]+");
     publicIPv4 = option (strMatching "[0-9]+[.][0-9]+[.][0-9]+[.][0-9]+");
+    customerId = lib.mkOption {
+      type = nullOr (strMatching "[a-z][a-z0-9-]{0,23}");
+      default = null;
+      description = "Single customer of this dedicated peer. Null disables customer SSH.";
+    };
     adminKey = option str;
     managerKey = option str;
     autoStart = lib.mkOption { type = lib.types.bool; default = true; };
@@ -27,6 +34,13 @@ in {
       extraGroups = [ "wheel" ];
       openssh.authorizedKeys.keys = [ c.adminKey ];
     };
+    users.groups.everyware-clients = lib.mkIf enabled {};
+    users.users.${account} = lib.mkIf enabled {
+      isSystemUser = true;
+      group = "everyware-clients";
+      shell = "${pkgs.shadow}/bin/nologin";
+      createHome = false;
+    };
     security.sudo.wheelNeedsPassword = false;
     services.openssh = {
       enable = true;
@@ -36,12 +50,27 @@ in {
         PasswordAuthentication = false;
         KbdInteractiveAuthentication = false;
         AuthenticationMethods = "publickey";
-        AllowUsers = [ "operator" ];
+        AllowUsers = [ "operator" ] ++ lib.optional enabled account;
         AllowTcpForwarding = "local";
         PermitOpen = "127.0.0.1:7509 127.0.0.1:9100";
         AllowAgentForwarding = false;
       };
     };
+    services.openssh.extraConfig = lib.mkIf enabled (lib.mkAfter ''
+      Match User ${account}
+        AuthorizedKeysFile /etc/everyware/keys/%u
+        PubkeyAcceptedAlgorithms ssh-ed25519
+        MaxSessions 0
+        PermitTTY no
+        X11Forwarding no
+        AllowAgentForwarding no
+        AllowStreamLocalForwarding no
+        AllowTcpForwarding local
+        PermitOpen 127.0.0.1:7509
+        PermitListen none
+        PermitTunnel no
+        PermitUserRC no
+    '');
     networking.firewall = {
       enable = true;
       interfaces = {
@@ -60,7 +89,40 @@ in {
     };
     systemd.services.wireguard-wg0.serviceConfig.LoadCredentialEncrypted =
       "wg.key:/etc/credstore.encrypted/wg.key";
-    environment.systemPackages = [ pkgs.wireguard-tools ];
+    environment.systemPackages = [ pkgs.wireguard-tools ] ++ lib.optional enabled
+      (pkgs.writeShellApplication {
+        name = "everyware-access";
+        runtimeInputs = [ pkgs.coreutils pkgs.openssh pkgs.procps ];
+        text = ''
+          [[ $EUID == 0 && $# == 2 && $2 == "${account}" ]] || {
+            echo "Usage as root: everyware-access grant|revoke ${account}" >&2
+            exit 2
+          }
+          dir=/etc/everyware/keys
+          target=$dir/${account}
+          case "$1" in
+            grant)
+              umask 077
+              install -d -m755 "$dir"
+              tmp=$(mktemp "$dir/.enroll.XXXXXXXX")
+              trap 'rm -f "$tmp"' EXIT
+              read -r kind data _ || exit 2
+              if read -r extra || [[ -n $extra ]]; then exit 2; fi
+              [[ $kind == ssh-ed25519 && $data =~ ^[a-zA-Z0-9+/]{68}$ ]]
+              [[ "$data" != "${builtins.elemAt (lib.splitString " " c.adminKey) 1}" ]]
+              printf '%s %s\n' "$kind" "$data" > "$tmp"
+              ssh-keygen -lf "$tmp"
+              chmod 0644 "$tmp"
+              ln -T "$tmp" "$target"
+              ;;
+            revoke)
+              rm -f "$target"
+              pkill -KILL -u ${account} || [[ $? == 1 ]]
+              ;;
+            *) exit 2 ;;
+          esac
+        '';
+      });
     services.journald.settings.Journal.SystemMaxUse = "128M";
     systemd.coredump.settings.Coredump = { Storage = "none"; ProcessSizeMax = 0; };
   };

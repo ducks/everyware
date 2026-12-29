@@ -20,3 +20,34 @@ ssh_client=(ip netns exec client ssh -i /run/test-login -o BatchMode=yes -o Conn
 if "${ssh_client[@]}" root@10.77.0.1 true; then exit 1; fi
 "${ssh_client[@]}" -o ExitOnForwardFailure=yes -fN -L 127.0.0.1:7509:127.0.0.1:7509 operator@10.77.0.1
 ip netns exec client curl --max-time 5 -fsS http://127.0.0.1:7509/ >/dev/null
+
+# One customer's disposable key, enrolled outside the Nix store.
+ssh-keygen -q -t ed25519 -N "" -f /run/customer
+if cat /run/{customer,test-login}.pub | everyware-access grant ew-demo; then exit 1; fi
+everyware-access grant ew-demo </run/customer.pub
+if everyware-access grant ew-demo </run/test-login.pub; then exit 1; fi
+install -d -m700 /root/.ssh
+install -m600 /run/test-hosts /root/.ssh/known_hosts
+client=(ip netns exec client ssh -F /dev/null -o IdentitiesOnly=yes -o BatchMode=yes
+        -o StrictHostKeyChecking=yes -o ConnectTimeout=4 -i /run/customer)
+reject() {
+  if timeout 6 "$@"; then echo "unexpected access" >&2; exit 1; else
+    test "$?" -eq 255
+  fi
+}
+reject "${client[@]}" operator@10.77.0.1 id
+reject "${client[@]}" ew-demo@10.77.0.1 sudo -n id
+reject "${client[@]}" -W 127.0.0.1:9100 ew-demo@10.77.0.1
+reject "${client[@]}" -W 127.0.0.1:22 ew-demo@10.77.0.1
+reject "${client[@]}" -o ExitOnForwardFailure=yes -N -R 17000:localhost:22 ew-demo@10.77.0.1
+ip netns exec client /etc/test-python /etc/everyware-cli connect --customer demo --host 10.77.0.1 \
+  --identity /run/customer --port 17509 &
+pid=$!
+trap 'kill "$pid" 2>/dev/null || true' EXIT
+ip netns exec client curl --retry 5 --retry-connrefused --retry-delay 1 --max-time 5 \
+  -fsS http://127.0.0.1:17509/ >/dev/null
+everyware-access revoke ew-demo
+reject "${client[@]}" -N ew-demo@10.77.0.1
+if wait "$pid"; then exit 1; fi
+trap - EXIT
+if ip netns exec client curl --max-time 3 -fsS http://127.0.0.1:17509/ >/dev/null; then exit 1; fi

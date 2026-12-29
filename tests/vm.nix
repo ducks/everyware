@@ -8,6 +8,8 @@ pkgs.testers.runNixOSTest {
   nodes.machine = { lib, ... }: {
     imports = [ ../modules/access.nix ../modules/peer.nix ];
     environment.etc."test-tunnel".source = ./tunnel.sh;
+    environment.etc."everyware-cli".source = ../scripts/everyware;
+    environment.etc."test-python".source = "${pkgs.python3}/bin/python3";
     networking.useDHCP = false;
     virtualisation = {
       memorySize = 3072;
@@ -22,6 +24,7 @@ pkgs.testers.runNixOSTest {
     };
     everyware = {
       enablePeer = true;
+      customerId = "demo";
       interface = "wan0";
       publicIPv4 = "127.0.0.1";
       adminKey = "ssh-ed25519 " + lib.concatStrings (lib.replicate 68 "A");
@@ -59,7 +62,7 @@ pkgs.testers.runNixOSTest {
     healthy = "curl -fsS localhost:9100/metrics | grep 'everyware_diagnostics_up 1'"
     machine.wait_until_succeeds(healthy, timeout=60)
     machine.succeed("ss -lnt | grep 127.0.0.1:7509")
-    machine.succeed("bash /etc/test-tunnel", timeout=30)
+    machine.succeed("bash /etc/test-tunnel", timeout=75)
     machine.succeed("cd /var/lib/everyware && sha256sum data/secrets/transport_keypair > /root/identity")
     machine.succeed("systemctl kill -s SIGKILL everyware.service")
     machine.wait_until_succeeds("systemctl show everyware -p NRestarts | grep '=1'")

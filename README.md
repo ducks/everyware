@@ -17,6 +17,9 @@ No signup, billing or service commitment.
 
 ## Everyware Connect
 
+For a dedicated customer peer, follow [customer enrollment and revocation](docs/customer-access.md).
+Use `everyware connect --customer ID --host IPv4` with the assigned key.
+
 From the checkout run `make connect` or install the standalone command
 with Python 3.10+, GNU Make, GNU install and OpenSSH on Linux.
 
@@ -31,7 +34,7 @@ Keep this terminal open. Ctrl-C closes the tunnel. Connect never launches a
 browser. Use a trusted single-user machine because other local processes
 can reach the privileged API while the tunnel is open.
 
-Connect targets the Frankfurt pilot. It requires the operator SSH key
+By default Connect targets the Frankfurt pilot. It requires the operator SSH key
 and an independently verified host entry for 192.0.2.10 in known_hosts.
 Load passphrase-protected keys into ssh-agent first. Never distribute
 the operator identity to customers. It grants administrative access.

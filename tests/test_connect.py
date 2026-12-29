@@ -56,7 +56,7 @@ exit 255
         from unittest.mock import patch
 
         cli = runpy.run_path(str(CLI))
-        args = SimpleNamespace(port=7509, identity=self.identity, wireguard=False)
+        args = SimpleNamespace(port=7509, identity=self.identity, wireguard=False, customer=None)
         self.ssh.write_text("#!/bin/sh\necho ready\nexec sleep 20\n")
         children = []
         real_popen = subprocess.Popen
@@ -76,3 +76,23 @@ exit 255
             http.assert_called_once_with("127.0.0.1", 7509, timeout=10)
             self.assertIn("Connected", output.call_args_list[0].args[0])
             self.assertIsNotNone(children[0].returncode)
+
+    def test_customer_requires_distinct_destination_and_key(self):
+        for options in [
+            ["--customer", "demo"], ["--host", "192.0.2.1"],
+            ["--customer", "demo", "--host", "-oProxyCommand=true"],
+            ["--customer", "../operator", "--host", "192.0.2.1"],
+            ["--customer", "demo", "--host", "192.0.2.1", "--wireguard"],
+        ]:
+            self.assertEqual(self.invoke(*options).returncode, 2)
+        identity = self.home / ".ssh/everyware-demo"
+        identity.parent.mkdir()
+        (identity.parent / "id_ed25519").touch()
+        self.assertIn("no SSH identity", self.invoke("--customer", "demo", "--host", "192.0.2.1").stderr)
+        self.assertFalse((self.home / "args").exists())
+        identity.touch()
+        self.invoke("--customer", "demo", "--host", "192.0.2.1")
+        args = (self.home / "args").read_text().splitlines()
+        self.assertEqual(args[-1], "ew-demo@192.0.2.1")
+        self.assertIn(str(identity), args)
+        self.assertNotIn("operator", " ".join(args))
