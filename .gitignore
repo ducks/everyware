@@ -1,0 +1,11 @@
+result*
+__pycache__/
+*.key
+*.pem
+*.gpg
+*.age
+*.cred
+.env*
+
+.do-test-*/
+*.qcow2

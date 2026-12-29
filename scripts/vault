@@ -1,0 +1,17 @@
+#!/usr/bin/env bash
+set -euo pipefail
+umask 077
+set -C
+case ${1:-} in
+  seal)
+    [[ $2 =~ ^[0-9A-Fa-f]{40}$ && $3 == /*.gpg ]] || exit 2
+    # Only accept a complete fingerprint verified out of band.
+    gpg --batch --no-options --no-auto-key-locate --trust-model always --encrypt --recipient "$2" --output - >"$3"
+    ;;
+  open)
+    [[ $2 == /*.gpg && $3 =~ ^[a-f0-9]{64}$ ]] || exit 2
+    [[ $(sha256sum <"$2") == "$3  -" ]] || { echo "digest mismatch" >&2; exit 1; }
+    gpg --batch --no-options --decrypt --output - "$2"
+    ;;
+  *) exit 2 ;;
+esac
