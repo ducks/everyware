@@ -1,7 +1,7 @@
 # Everyware
 
 Keep a Freenet node online while your laptop is closed. Run the node on
-a dedicated NixOS server, then use **Everyware Connect** on Linux to open
+a dedicated Linux server, then use **Everyware Connect** on Linux to open
 the dashboard or launch a local app through a private SSH tunnel.
 
 [Download Connect](https://github.com/ducks/everyware/releases/latest) ·
@@ -20,9 +20,28 @@ is closed. You can inspect the client and run offline checks without a server.
 
 | What you have | Where to begin |
 | --- | --- |
-| A dedicated x86-64 server | [Set up a NixOS peer](docs/operations.md), then [configure operator access](#operator-access). |
+| A fresh Debian or Ubuntu VPS, or a DigitalOcean account | [Provision a self-hosted peer](docs/provision.md). |
+| A dedicated x86-64 NixOS server | [Set up a NixOS peer](docs/operations.md), then [configure operator access](#operator-access). |
 | An existing SSH login with local forwarding to the peer | [Save your SSH profile](#operator-access). |
 | A private invitation | [Pair a device](docs/onboarding.md) after installing Connect. |
+
+## Provision a VPS from this checkout
+
+The development CLI adds [self-hosting](docs/provision.md) to the client.
+The published 20261229 download supports setup and connection only.
+Preview either path without contacting a provider or changing your profile.
+
+```sh
+./scripts/everyware provision --provider digitalocean --region ams3 --plan
+./scripts/everyware provision --host "$VPS_IP" --user "$SSH_USER" --plan
+```
+
+After reviewing the prerequisites, omit `--plan` to confirm provisioning.
+DigitalOcean creates a paid server from the private NixOS bootstrap image.
+The existing-host path installs a systemd service on a dedicated Debian
+or Ubuntu VPS. Confirm the host fingerprint from your provider console,
+then run `./scripts/everyware setup` and `./scripts/everyware connect --check`.
+[Add a provider](docs/provision.md#adding-a-provider) with one Python module.
 
 ## Install Connect
 

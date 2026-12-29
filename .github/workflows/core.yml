@@ -38,6 +38,7 @@ jobs:
           cmp "$package/everyware" "$RUNNER_TEMP/install/usr/bin/everyware"
           test "$("$package/everyware" --version)" = "$version"
           "$package/everyware" connect --help
+          "$package/everyware" provision --provider digitalocean --region ams3 --plan
 
   policy:
     name: Evaluate NixOS policy

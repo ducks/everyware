@@ -140,7 +140,7 @@ def existing(did, name, region):
     return droplet
 
 
-def main(action, *, created=None, managed=()):
+def main(action, *, created=None, managed=(), restricted_ssh=False):
     if action == "discover":
         return discover()
     if action == "catalog":
@@ -206,7 +206,9 @@ def main(action, *, created=None, managed=()):
     fw = firewall(name)
     require(one(attached)["id"] == fw["id"], "Unexpected attached firewall")
     allowed = {("udp", "51820", "0.0.0.0/0")}
-    if action in ("open-peer", "close-peer") and os.getenv("DO_ROAMING_SSH") == "1":
+    if restricted_ssh and action == "open-peer":
+        allowed.add(("tcp", "22", source()))
+    elif action in ("open-peer", "close-peer") and os.getenv("DO_ROAMING_SSH") == "1":
         allowed.add(("tcp", "22", "0.0.0.0/0"))
     rule = PEER
     if action == "roam":
