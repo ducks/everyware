@@ -39,12 +39,14 @@ PREFIX ?= $(HOME)/.local
 connect:
 	@./scripts/everyware connect
 install-connect:
-	install -Dm755 scripts/everyware "$(DESTDIR)$(PREFIX)/bin/everyware"
+	@set -eu; tmp=$$(mktemp); trap 'rm -f -- "$$tmp"' EXIT; \
+	python3 scripts/package.py "$$tmp"; \
+	install -Dm755 "$$tmp" "$(DESTDIR)$(PREFIX)/bin/everyware"
 package-connect:
 	@set -euo pipefail; \
 	version=$$(./scripts/everyware --version); \
 	dir="result-connect/$${version#everyware }"; \
-	install -Dm755 scripts/everyware "$$dir/everyware"; \
+	python3 scripts/package.py "$$dir/everyware"; \
 	install -m644 LICENSE "$$dir/LICENSE"; \
 	(cd "$$dir" && sha256sum everyware LICENSE > SHA256SUMS && sha256sum -c SHA256SUMS); \
 	echo "Standalone Connect client in $$dir/"

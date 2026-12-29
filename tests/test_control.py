@@ -4,7 +4,6 @@ import io
 import json
 import os
 from pathlib import Path
-import runpy
 import subprocess
 import sys
 import tarfile
@@ -15,9 +14,9 @@ from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "scripts"))
-cli = runpy.run_path(str(ROOT / "scripts/control"))
-control = cli["run"].__globals__
-do = cli["do"]
+import control_plane as control
+import digitalocean as do
+import provision_core as core
 
 
 class Control(unittest.TestCase):
@@ -30,14 +29,14 @@ class Control(unittest.TestCase):
         self.provider = self.enterContext(patch.object(do, "main", side_effect=self.provider_action))
         self.fw = dict(id="test-firewall", name="ew-demo", tags=["ew-demo"], status="succeeded")
         self.enterContext(patch("time.sleep"))
-        self.rules = {cli["WG"], ("tcp", "22", "8.8.8.8/32")}
+        self.rules = {control.WG, ("tcp", "22", "8.8.8.8/32")}
         self.enterContext(patch.object(do, "firewall", return_value=self.fw))
         self.enterContext(patch.object(do, "rules", side_effect=lambda _: self.rules.copy()))
         self.enterContext(patch.object(do, "existing", return_value=dict(
             image=dict(id=22), status="active", networks=dict(v4=[dict(type="public", ip_address="1.1.1.1")]))))
         self.enterContext(patch.object(do, "cli", side_effect=self.lookup))
-        self.remote = self.enterContext(patch.dict(control, remote=self.ssh))
-        self.enterContext(patch.dict(control, fingerprint=lambda *a: "pinned"))
+        self.enterContext(patch.object(control, "remote", self.ssh))
+        self.enterContext(patch.object(control, "fingerprint", return_value="pinned"))
         self.key = base64.b64encode(bytes(range(32))).decode()
         self.manager = self.state / "wg.pub"
         self.manager.write_text(self.key)
@@ -49,15 +48,15 @@ class Control(unittest.TestCase):
 
     def action(self, action, **kwargs):
         args = SimpleNamespace(action=action, customer="demo", **kwargs)
-        cli["run"](args, self.state)
+        control.run(args, self.state)
 
     def provider_action(self, action, **kwargs):
         if action == "create":
             kwargs["created"]("44")
         if action == "roam":
-            self.rules = {cli["WG"], cli["PUBLIC"]}
+            self.rules = {control.WG, control.PUBLIC}
         if action == "open-peer":
-            self.rules.add(cli["PEER"])
+            self.rules.add(control.PEER)
 
     def lookup(self, resource, *args):
         if resource == "ssh-key":
@@ -74,7 +73,7 @@ class Control(unittest.TestCase):
         if "nixos-rebuild test" in command:
             self.deployments.append(data)
             return "/var/tmp/everyware.abcdefgh"
-        if command == cli["HEALTH"]:
+        if command == control.HEALTH:
             if self.issue:
                 raise subprocess.CalledProcessError(1, "health")
             return self.key + "\neveryware_connections 2"
@@ -95,7 +94,7 @@ class Control(unittest.TestCase):
     def test_request_is_offline_and_cannot_be_replaced(self):
         for customer in ("demo", "../demo", "BAD"):
             with self.assertRaises(SystemExit):
-                cli["run"](SimpleNamespace(action="request", customer=customer, region="ams3"), self.state)
+                control.run(SimpleNamespace(action="request", customer=customer, region="ams3"), self.state)
         with self.assertRaises(SystemExit):
             self.action("provision", confirm="create-ew-someone")
         self.provider.assert_not_called()
@@ -137,9 +136,9 @@ class Control(unittest.TestCase):
         key = base64.b64encode(b"test").decode()
         pin = base64.b64encode(hashlib.sha256(b"test").digest()).decode().rstrip("=")
         with patch("subprocess.check_output", return_value=f"1.1.1.1 ssh-ed25519 {key}"):
-            self.assertEqual(cli["fingerprint"]("1.1.1.1", "SHA256:" + pin), key)
+            self.assertEqual(core.fingerprint("1.1.1.1", "SHA256:" + pin), key)
             with self.assertRaisesRegex(SystemExit, "mismatch"):
-                cli["fingerprint"]("1.1.1.1", "SHA256:" + "X" * 43)
+                core.fingerprint("1.1.1.1", "SHA256:" + "X" * 43)
 
     def test_operator_key_mismatch_blocks_deployment(self):
         self.provision()

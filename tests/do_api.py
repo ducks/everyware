@@ -1,7 +1,6 @@
 """Exercise the installed doctl against an isolated HTTP fixture only."""
 import fcntl
 import json
-import runpy
 from types import SimpleNamespace
 import os
 from pathlib import Path
@@ -124,15 +123,26 @@ with tempfile.TemporaryDirectory() as tmp:
     fw.clear()
     tags.clear()
     name = "ew-demo"
-    control = runpy.run_path("scripts/control")
+    import control_plane as control
     state = Path(tmp) / "state"
     state.mkdir()
-    control["run"](SimpleNamespace(action="request", customer="demo", region="ams3"), state)
-    control["run"](SimpleNamespace(action="provision", customer="demo", confirm="create-ew-demo"), state)
+    control.run(SimpleNamespace(action="request", customer="demo", region="ams3"), state)
+    control.run(SimpleNamespace(action="provision", customer="demo", confirm="create-ew-demo"), state)
     record = json.loads((state / "demo.json").read_text())
     assert record["phase"] == "awaiting-pin" and record["id"] == "44"
     os.environ["DO_ID"] = record["id"]
-    control["change"](record, "roam")
-    control["change"](record, "open-peer")
-    assert control["check_target"](record)[1] == {control["WG"], control["PUBLIC"], control["PEER"]}
+    control.change(record, "roam")
+    control.change(record, "open-peer")
+    assert control.check_target(record)[1] == {control.WG, control.PUBLIC, control.PEER}
     print("Isolated control plane provisioning passed")
+    fw.clear()
+    droplets.clear()
+    tags.clear()
+    name = "everyware-node"
+    os.environ.update(DO_NAME=name, DO_ROAMING_SSH="0")
+    owner = dict(name=name, id="44", region="ams3", firewall="abc", image="22")
+    control.change(owner, "prepare")
+    control.change(owner, "create")
+    control.change(owner, "open-peer", restricted_ssh=True)
+    assert control.check_target(owner)[1] == {control.WG, control.PEER, ("tcp", "22", admin + "/32")}
+    print("Self-hosted peer kept SSH restricted to the operator")

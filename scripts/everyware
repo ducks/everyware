@@ -17,8 +17,9 @@ import signal
 import subprocess
 import sys
 import time
+import zipfile
 
-VERSION = "20261229"
+VERSION = "20261229.1.dev.1"
 CONFIG = Path(os.environ.get("XDG_CONFIG_HOME") or Path.home() / ".config") / "everyware"
 PROFILE = CONFIG / "config.json"
 LOCAL = "127.0.0.1"
@@ -225,6 +226,43 @@ def enrollment(batch):
     return host, user, identity, True
 
 
+def provision_command(argv):
+    # Load the same trusted modules in a checkout and in the single-file download.
+    with tempfile.TemporaryDirectory() as tmp:
+        root = Path(__file__).resolve().parent
+        if zipfile.is_zipfile(sys.argv[0]):
+            with zipfile.ZipFile(sys.argv[0]) as archive:
+                archive.extractall(tmp)
+            root = Path(tmp) / "scripts"
+            (root / "host").chmod(0o700)
+        if not (root / "provision.py").is_file():
+            raise RuntimeError("Use the packaged everyware executable or a complete source checkout")
+        sys.path.insert(0, str(root))
+        import provision
+        return provision.main(argv, CONFIG)
+
+
+def provisioned_peer(path):
+    record = json.loads(path.read_text())
+    if record.get("phase") != "ready":
+        raise RuntimeError("Provisioning is incomplete. Resume everyware provision with the same options")
+    host = ipaddress.IPv4Address(record["ip"])
+    pin = record["pin"]
+    identity = Path(record["identity"])
+    if not re.fullmatch(r"[A-Za-z0-9+/]{68}", pin) or not identity.is_absolute() or not identity.is_file():
+        raise RuntimeError("Check the provisioned host key and operator identity")
+    entry = f"{host} ssh-ed25519 {pin}\n"
+    known = CONFIG / "known_hosts"
+    if known.exists():
+        if known.read_text() != entry:
+            raise RuntimeError("Existing host key differs. Refusing to replace it")
+    else:
+        with known.open("x") as output:
+            output.write(entry)
+    print("Using the verified self-hosted peer and your operator login.")
+    return host, record["user"], identity, True
+
+
 def destination(args):
     if args.customer is not None:
         if not re.fullmatch("[a-z][a-z0-9-]{0,23}", args.customer):
@@ -239,6 +277,9 @@ def destination(args):
     if args.action == "setup":
         if args.identity:
             raise ValueError("specify --host and --user with --identity")
+        state = CONFIG / "self-host/state.json"
+        if state.is_file() and not args.batch:
+            return provisioned_peer(state)
         return enrollment(args.batch)
     return saved_peer(args.identity)
 
@@ -289,6 +330,15 @@ def doctor(app):
 
 
 def main():
+    if sys.argv[1:2] == ["provision"]:
+        try:
+            return provision_command(sys.argv[2:])
+        except (KeyboardInterrupt, EOFError):
+            print("Interrupted. Check provider status before resuming.", file=sys.stderr)
+            return 130
+        except (OSError, ValueError, KeyError, subprocess.SubprocessError) as exc:
+            print(f"Provisioning failed ({exc}). Check the current state before retrying.", file=sys.stderr)
+            return 1
     parser = argparse.ArgumentParser(
         prog="everyware", description=__doc__,
         formatter_class=argparse.RawDescriptionHelpFormatter,
@@ -296,6 +346,7 @@ def main():
                "  everyware connect\n  everyware connect tributary --doctor --probe")
     parser.add_argument("--version", action="version", version=f"%(prog)s {VERSION}")
     sub = parser.add_subparsers(required=True, dest="action")
+    sub.add_parser("provision", help="prepare a dedicated VPS (use --plan to preview)")
     setup = sub.add_parser("setup", help="redeem an invitation or save an existing SSH login")
     setup.add_argument("--batch", action="store_true",
                        help="trust invitation on stdin and generate a key without a passphrase")
