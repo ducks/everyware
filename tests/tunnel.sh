@@ -44,7 +44,7 @@ reject "${client[@]}" -W 127.0.0.1:9100 ew-demo@10.77.0.1
 reject "${client[@]}" -W 127.0.0.1:22 ew-demo@10.77.0.1
 reject "${client[@]}" -o ExitOnForwardFailure=yes -N -R 17000:localhost:22 ew-demo@10.77.0.1
 ip netns exec client /etc/test-python /etc/everyware-cli connect --customer demo --host 10.77.0.1 \
-  --identity /run/customer --port 17509 &
+  --identity /run/customer --no-reconnect --port 17509 &
 pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 ip netns exec client curl --retry 5 --retry-connrefused --retry-delay 1 --max-time 5 \

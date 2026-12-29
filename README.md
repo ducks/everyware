@@ -58,7 +58,11 @@ everyware connect tributary
 Connect runs the command locally without a shell, sets `EVERYWARE_URL` to
 the loopback dashboard URL and leaves the terminal available to the app.
 Use a foreground command. When it exits, Connect closes the tunnel and
-returns the command's exit status. If SSH drops, Connect stops the command.
+returns the command's exit status. If SSH drops after startup, Connect keeps
+the app running and retries the same tunnel up to ten times. It waits 1, 2,
+4, 8, 16, then 30 seconds between attempts. Each reconnect checks the dashboard.
+The app must reconnect its own sockets. Connect never replays app commands.
+Use `everyware connect --no-reconnect APP` to stop on the first drop.
 
 Apps with their own endpoint settings need the same port as the tunnel.
 For example, on an alternate port use
