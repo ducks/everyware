@@ -76,3 +76,8 @@ Revocation does not erase peer data or undo network operations.
 `make unit` checks client argument handling and `make vm` uses a disposable
 key and isolated SSH server. The policy uses OpenSSH
 [Match, MaxSessions and PermitOpen](https://man.openbsd.org/sshd_config).
+
+The disposable laptop-to-desktop rotation in `make vm` verifies the
+Placeville bulletin over each forward, reconnects after interruption,
+rejects the revoked key and checks independent emergency operator access.
+See docs/pilot.md. Never enroll test devices on an existing customer peer.

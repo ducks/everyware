@@ -32,6 +32,7 @@ case ${1:-} in
   start|stop|restart) run systemctl "$1" everyware.service ;;
   tunnel) exec "${remote[@]:0:${#remote[@]}-1}" -o ExitOnForwardFailure=yes -N \
     -L 127.0.0.1:7509:127.0.0.1:7509 -L 127.0.0.1:9100:127.0.0.1:9100 "${remote[-1]}" ;;
+  identity) run sha256sum /var/lib/everyware/data/secrets/transport_keypair | cut -d" " -f1 ;;
   inspect)
     run systemctl show everyware.service -p ActiveState,NRestarts,MemoryCurrent,CPUUsageNSec
     run curl --fail --silent http://127.0.0.1:9100/metrics ;;
@@ -55,5 +56,5 @@ case ${1:-} in
     # Require declarative removal first, preventing recreation on reboot.
     [[ $(run systemctl show everyware.service -p LoadState --value) == not-found ]]
     run rm -rf --one-file-system -- /var/lib/everyware ;;
-  *) echo "create test upgrade rollback start stop restart inspect tunnel backup export restore delete" >&2; exit 2 ;;
+  *) echo "create test upgrade rollback start stop restart identity inspect tunnel backup export restore delete" >&2; exit 2 ;;
 esac

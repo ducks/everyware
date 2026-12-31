@@ -25,6 +25,8 @@ jobs:
           persist-credentials: false
       - name: Check shell syntax and run unit tests
         run: make unit
+      - name: Exercise the offline pilot CLI and synthetic application read
+        run: python3 tests/pilot_smoke.py
       - name: Verify the packaged client and staged installation
         shell: bash
         run: |

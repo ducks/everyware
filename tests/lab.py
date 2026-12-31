@@ -16,6 +16,7 @@ from pathlib import Path
 
 sys.path.insert(0, "scripts")
 from metrics import connections
+from pilot_probe import read_app
 
 if [line.split(":")[0].strip() for line in Path("/proc/net/dev").read_text().splitlines()[2:]] != ["lo"]:
     raise SystemExit("expected an empty network namespace")
@@ -28,13 +29,13 @@ os.umask(0o077)
 
 
 @contextmanager
-def node(home, gateway=None):
+def node(home, gateway=None, standalone=False):
     home.mkdir(exist_ok=True)
     for d in ("config", "data", "log"):
         (home / d).mkdir(exist_ok=True)
     command = args.replace("/var/lib/everyware", str(home)).replace("/run/everyware", str(home / "log"))
     command = command.replace("198.51.100.42", "127.0.0.1")
-    if gateway is None:
+    if gateway is None and not standalone:
         command = command.replace("31337", "31338").replace("7509", "7510")
     flags = ["--gateway", gateway] if gateway else ["--is-gateway"]
     with (home / "output").open("w") as out:
@@ -94,3 +95,35 @@ with tempfile.TemporaryDirectory() as tmp:
         with node(restored, gateway):
             assert (restored / secret).read_bytes() == identity
             print("encrypted restore reconnected with same identity")
+
+# Cold recovery without a second node, network fetch or shared HTTP cache.
+with tempfile.TemporaryDirectory() as tmp:
+    root = Path(tmp)
+    os.environ.update(HOME=tmp, TMPDIR=tmp)
+    peer = root / "single"
+    with node(peer, standalone=True):
+        identity = (peer / secret).read_bytes()
+        def publish(revision):
+            return sp.check_output(["bash", "tests/placeville.sh", "examples/placeville",
+                                    root / "publisher", revision], text=True, timeout=50).strip()
+        path = publish("a")
+        config = {"api_port": 7509, "destination": path, "expected": "A"}
+        assert read_app(config)["application"] == "ok"
+        assert publish("b") == path
+        config["expected"] = "B"
+        print("immediate same-path observation", read_app(config))
+    started = time.monotonic()
+    restored = roundtrip(root, peer)
+    peer.rename(root / "fenced")
+    restored.rename(peer)
+    start = time.monotonic()
+    with node(peer, standalone=True):
+        assert (peer / secret).read_bytes() == identity
+        for _ in range(30):
+            observed = read_app(config)
+            if observed["application"] == "ok":
+                break
+            time.sleep(.5)
+        assert observed["application"] == "ok"
+        print("isolated replacement", observed, "startup seconds", round(time.monotonic()-start,2),
+              "cold round trip seconds", round(time.monotonic()-started,2))

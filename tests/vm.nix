@@ -8,6 +8,9 @@ pkgs.testers.runNixOSTest {
   nodes.machine = { lib, ... }: {
     imports = [ ../modules/access.nix ../modules/peer.nix ];
     services.openssh.authorizedKeysFiles = lib.mkAfter [ "/run/test-keys/%u" ];
+    environment.etc."placeville".source = ../examples/placeville;
+    environment.etc."publisher".source = ./placeville.sh;
+    environment.systemPackages = [ tools.fdev pkgs.procps ];
     environment.etc."test-tunnel".source = ./tunnel.sh;
     environment.etc."everyware-cli".source = ../scripts/everyware;
     environment.etc."test-python".source = "${pkgs.python3}/bin/python3";
@@ -63,14 +66,17 @@ pkgs.testers.runNixOSTest {
     healthy = "curl -fsS localhost:9100/metrics | grep 'everyware_diagnostics_up 1'"
     machine.wait_until_succeeds(healthy, timeout=60)
     machine.succeed("ss -lnt | grep 127.0.0.1:7509")
-    machine.succeed("bash /etc/test-tunnel", timeout=75)
+    machine.succeed("bash /etc/test-tunnel", timeout=130)
     machine.succeed("cd /var/lib/everyware && sha256sum data/secrets/transport_keypair > /root/identity")
     machine.succeed("systemctl kill -s SIGKILL everyware.service")
     machine.wait_until_succeeds("systemctl show everyware -p NRestarts | grep '=1'")
     machine.wait_until_succeeds(healthy, timeout=60)
     machine.succeed("cd /var/lib/everyware && sha256sum -c /root/identity")
+    machine.succeed("bash /etc/test-tunnel read-local")
+    machine.succeed("ip netns exec client curl -fsS --max-time 10 http://127.0.0.1:7509$(cat /root/path) | cmp - /etc/placeville/b/news/flood-1.html")
     machine.reboot()
     machine.wait_until_succeeds(healthy, timeout=90)
     machine.succeed("cd /var/lib/everyware && sha256sum -c /root/identity")
+    machine.succeed("bash /etc/test-tunnel read-local")
   '';
 }

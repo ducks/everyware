@@ -22,6 +22,7 @@ is closed. You can inspect the client and run offline checks without a server.
 | --- | --- |
 | A fresh Debian or Ubuntu VPS, or a DigitalOcean account | [Provision a self-hosted peer](docs/provision.md). |
 | A dedicated x86-64 NixOS server | [Set up a NixOS peer](docs/operations.md), then [configure operator access](#operator-access). |
+| A pilot to rehearse locally | Run `make pilot-smoke` and follow docs/pilot.md. |
 | An existing SSH login with local forwarding to the peer | [Save your SSH profile](#operator-access). |
 | A private invitation | [Pair a device](docs/onboarding.md) after installing Connect. |
 

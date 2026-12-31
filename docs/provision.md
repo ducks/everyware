@@ -174,3 +174,10 @@ Rebuild the executable to include a new adapter.
 
 Run `make unit` with a simulated provider. The test suite exercises
 discovery, interrupted acquisition, SSH pinning and the setup handoff.
+
+## After provisioning
+
+A steady dashboard during the 30-second systemd check can precede neighbor
+formation. For sustained evidence use docs/pilot.md on an authorized peer
+with the operator exporter and management route. Missing metrics remain
+unknown. The offline provision checkpoint never establishes app availability.
