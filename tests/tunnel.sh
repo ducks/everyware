@@ -1,6 +1,16 @@
 # Guest only. The VM has no physical or virtual uplink.
 set -euo pipefail
 umask 077
+bulletin() {
+  local port=$1 revision=${REVISION:-a}
+  shift
+  "$@" curl --noproxy '*' --max-time 10 -fsS "http://127.0.0.1:$port$(cat /root/path)" |
+    cmp - "/etc/placeville/$revision/news/flood-1.html"
+}
+if [[ ${1:-} == read-local ]]; then
+  REVISION=b bulletin 7509
+  exit
+fi
 ip -n client link set lo up
 ip -n client link add dev mgmt type wireguard
 wg genkey > /run/client.key
@@ -21,7 +31,11 @@ if "${ssh_client[@]}" root@10.77.0.1 true; then exit 1; fi
 "${ssh_client[@]}" -o ExitOnForwardFailure=yes -fN -L 127.0.0.1:7509:127.0.0.1:7509 operator@10.77.0.1
 ip netns exec client curl --max-time 5 -fsS http://127.0.0.1:7509/ >/dev/null
 
-# One customer's disposable key, enrolled outside the Nix store.
+# Publish synthetic content inside the isolated VM, then test two devices
+# sequentially. The dedicated account deliberately has only one grant.
+bash /etc/publisher /etc/placeville /run/publisher a >/root/path
+bulletin 7509 ip netns exec client
+# Laptop uses a manual grant.
 ssh-keygen -q -t ed25519 -N "" -f /run/customer
 if cat /run/{customer,test-login}.pub | everyware-access grant ew-demo; then exit 1; fi
 everyware-access grant ew-demo </run/customer.pub
@@ -49,13 +63,16 @@ pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 ip netns exec client curl --retry 5 --retry-connrefused --retry-delay 1 --max-time 5 \
   -fsS http://127.0.0.1:17509/ >/dev/null
+bulletin 17509 ip netns exec client
 everyware-access revoke ew-demo
 reject "${client[@]}" -N ew-demo@10.77.0.1
 if wait "$pid"; then exit 1; fi
 trap - EXIT
 if ip netns exec client curl --max-time 3 -fsS http://127.0.0.1:17509/ >/dev/null; then exit 1; fi
 
-# Route the fixture invitation through the client's WireGuard address.
+# Independent operator recovery channel survives loss of the laptop.
+"${ssh_client[@]}" operator@10.77.0.1 sudo -n id -u | grep -x 0
+# Desktop uses a new key. Route the fixture invitation through the client's WireGuard address.
 export XDG_CONFIG_HOME=/run/customer-profile
 invite=$(everyware-access invite ew-demo)
 invite=${invite/127.0.0.1/10.77.0.1}
@@ -73,6 +90,8 @@ test "$(stat -c %a "$XDG_CONFIG_HOME/everyware/identity")" = 600
 test "$(stat -c %a "$XDG_CONFIG_HOME/everyware/known_hosts")" = 600
 test ! -e /run/everyware-invite/everyware-enroll
 test -f /etc/everyware/keys/ew-demo
+test "$(cut -d' ' -f2 /run/customer.pub)" != "$(cut -d' ' -f2 "$XDG_CONFIG_HOME/everyware/identity.pub")"
+reject "${client[@]}" -N ew-demo@10.77.0.1
 if everyware-access invite ew-demo >/dev/null; then exit 1; fi
 ip netns exec client /etc/test-python /etc/everyware-cli connect --port 17509 --check
 ip netns exec client /etc/test-python /etc/everyware-cli connect --port 17509 &
@@ -80,9 +99,20 @@ pid=$!
 trap 'kill "$pid" 2>/dev/null || true' EXIT
 ip netns exec client curl --retry 5 --retry-connrefused --retry-delay 1 --max-time 5 \
   -fsS http://127.0.0.1:17509/ >/dev/null
+bulletin 17509 ip netns exec client
+# Drop only this test client's SSH child. The parent must reconnect.
+pkill -TERM -P "$pid" -x ssh
+sleep 2
+for _ in {1..10}; do
+  if bulletin 17509 ip netns exec client; then break; fi
+  sleep 1
+done
+bulletin 17509 ip netns exec client
 everyware-access revoke ew-demo
 if wait "$pid"; then exit 1; fi
 trap - EXIT
 export XDG_CONFIG_HOME=/run/replay
 if setup_client; then exit 1; fi
 test ! -e /etc/everyware/keys/ew-demo
+# The returned destination must remain the same. Check fresh state after restart.
+bash /etc/publisher /etc/placeville /run/publisher b | cmp - /root/path

@@ -200,3 +200,60 @@ headroom under concurrent recovery before changing density.
 | Reliability and support | Funded on-call coverage, patch ownership, incident notices, recovery targets, restore drills and measured availability before making commitments. |
 
 No multi-tenancy, billing, signup, SLA or extra infrastructure is authorized.
+
+## Operator evidence map
+
+Use docs/pilot.md for the exact procedure and command variables. Keep one
+private record per check with UTC start/end, operator role, host class,
+build path, release, evidence class, fields below and pass/fail/unrun.
+Record numeric timings in seconds. Exclude raw responses, addresses,
+identifiers, secrets and bodies. L = disposable VM or namespace, V =
+approved dedicated VPS, C = independent authorized client. L rehearses
+checks and never closes V or C rows. Earlier observations and BYOVPS
+startup checks do not complete these windows.
+
+| # | Environment and command | Required evidence and pass gate |
+|---|---|---|
+|1|V+C, scripts/peer tunnel, scripts/pilot doctor, scripts/pilot report|neighbor_seconds >= 1800 uninterrupted, diagnostics healthy and network_read verified independently of cache|
+|2|V+C, scripts/management, wg show wg0 latest-handshakes, sudo -n id -u, fdev network diagnostics through forward|handshake_age fresh after login, uid zero, diagnostics successful, wrong key and root denied|
+|3|C, scripts/pilot doctor --config "$CONFIG" --network, L make vm|application ok, expected revision and SHA-256 from exact approved destination in clean profile, browser state verified separately|
+|4|V+C only after separate approval, website commands above and independent GET of returned destination|publication and reader_digest match, preserve exact public destination privately|
+|5|V+C, console reboot and repeat 1–3, L make vm|identity unchanged, listeners and access restored, first_neighbor_s and sustained recovery recorded|
+|6|L make vm, V maintenance procedure in row 6 above requires independent authorization|restart delta positive, identity and app intact, recovery_s recorded with neighbors|
+|7|V+C, ss -lntup, sudo nft list ruleset, provider console and external checks above|family_results for every address, intended SSH policy and no direct API/exporter even on management|
+|8|V, make build, scripts/peer create twice, readlink -f /run/current-system, scripts/peer rollback|same build_path on repeat, prior generation restored, access and identity preserved|
+|9|L make lab, fenced replacement V, scripts/peer backup and restore per operations.md|trusted encrypted digest, identical identity and application state, cold_restore_s, single active copy|
+|10|V+C, scripts/pilot start and report, provider meter and cold state inventory|phase coverage, resources, incidents, recovery, headroom and costs reviewed over all required windows above|
+
+Keep every longer agreement and observation window in force. No commercial
+gate changes. A seven-day sample is evidence for one operator only.
+
+### Isolated pilot rehearsal · 2026-12-31 UTC
+
+Automated lab operator, x86-64 Linux, Freenet 1.0.0 and the locked fdev.
+Baseline at 474a08b passed 48 unit tests, namespace lab and NixOS VM.
+The feature checkout ran `make check vm` on a clean source copy from
+02:18:11 to 02:20:49 UTC. The VM derivation was
+/nix/store/0x0h7a1qj01z1waxhmgw8y8clf4zsq00-vm-test-run-everyware-isolated.drv.
+60 unit tests passed in this run. These are **L** observations only.
+
+| Observation | Outcome |
+|---|---|
+| Separate laptop and desktop keys, sequential grants, wrong key, revoke, fresh operator sudo and desktop reconnection | Passed in VM. Each read A via restricted SSH. |
+| Immediate GET after an acknowledged B update at the unchanged resource path | Failed freshness. Observed A. A separate isolated retry still observed A after ten seconds. |
+| Forced service exit, automatic restart and identity comparison | Passed. B matched via operator SSH about 11.1 s after the kill request. |
+| VM reboot | Identity and local B matched after reboot. No public neighbors were expected. |
+| Encrypted replacement without another serving node | Identity and B matched. Cold round trip 0.99 s including 0.52 s startup in this small fixture run. |
+| Synthetic collector and reporting | One completed 30 s slot in the timed smoke. Missing data and longer windows tested with synthetic input only. |
+
+Observed SHA-256 for placeville/flood-1 at news/flood-1.html, checked
+against examples/placeville/manifest.json at the same contract within
+each run. Disposable contracts differ between labs.
+
+- A closed the bridge. 6d2c321c123216baad1600439595864cb696b30ff9d7a9c3acecf8dec7a2a6b5
+- B reopened the bridge. d951a2922d9331254357e34c34ac0a7801e073b311fb925f0e8505dc724ee78c
+
+These byte comparisons establish neither an automatic refresh deadline nor
+delivery to an independent network reader. No designated VPS, external
+vantage, publication, billing or downstream test ran for this milestone.
+The seven-day pilot is unstarted. All ten designated checks remain open.

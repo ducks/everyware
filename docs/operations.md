@@ -151,3 +151,10 @@ scripts/peer restore /secure/pilot.gpg "$TRUSTED_SHA256"
   the verified public IPv4 address and `-STATE`. Retire stale generations,
   snapshots, archives, SSH and WireGuard access under an agreed schedule.
   File removal does not guarantee SSD erasure or remove published replicas.
+
+## Operator measurement
+
+See docs/pilot.md for the opt-in foreground collector, exact application
+read and recovery procedure. Run `scripts/pilot doctor --help` from the
+checkout. The private `scripts/peer identity` comparison uses the current
+pinned management route. Keep its output out of logs and reports.

@@ -1,0 +1,172 @@
+#!/usr/bin/env python3
+"""Operator pilot. Only --network permits reads through configured forwards."""
+
+import argparse
+import json
+import os
+import sqlite3
+import sys
+import time
+from contextlib import closing
+from pathlib import Path
+
+import pilot_probe as probe
+import pilot_store as store
+from pilot_report import report
+
+
+def cli():
+    parser = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
+    sub = parser.add_subparsers(dest="action", required=True)
+    for name, help_text in (
+        ("doctor", "read checks without modifying pilot state"),
+        ("fixture", "verify a bundled synthetic bulletin offline"),
+        ("read", "verify bulletin bytes through an explicit API forward"),
+        ("start", "collect in foreground for up to seven days, resume existing state"),
+        ("status", "show local collector progress"),
+        ("mark", "record a planned disruption or its end"),
+        ("stop", "request a cooperative stop after the active probe"),
+        ("report", "summarize completed slots without network access"),
+    ):
+        p = sub.add_parser(
+            name, help=help_text, description=help_text, allow_abbrev=False
+        )
+        p.add_argument("--json", action="store_true")
+        if name not in ("read", "fixture"):
+            p.add_argument(
+                "--state",
+                type=Path,
+                required=name != "doctor",
+                help="private 0700 directory",
+            )
+        if name in ("doctor", "read", "start"):
+            p.add_argument("--config", type=Path, required=name != "doctor")
+            p.add_argument(
+                "--network",
+                action="store_true",
+                required=name != "doctor",
+                help="allow configured loopback GETs and configured identity check",
+            )
+        if name == "mark":
+            p.add_argument("event", choices=store.MARKS)
+        if name == "fixture":
+            p.add_argument("revision", choices=probe.MANIFEST["revisions"])
+        if name == "read":
+            p.add_argument(
+                "--receipt",
+                type=Path,
+                help="write private receipt with the exact contract path to a new file",
+            )
+        if name == "start":
+            p.add_argument(
+                "--once", action="store_true", help="collect one due sample then stop"
+            )
+        if name == "report":
+            p.add_argument("--rates", type=Path)
+    return parser.parse_args()
+
+
+def display(result, as_json):
+    data = {"schema": 1, **result}
+    if as_json:
+        print(json.dumps(data, sort_keys=True, allow_nan=False))
+    else:
+        for key, value in data.items():
+            if isinstance(value, dict):
+                print(key)
+                for label, item in value.items():
+                    print("  ", label, json.dumps(item, sort_keys=True))
+            else:
+                print(key, value)
+
+
+def run(a):
+    now = int(time.time())
+    action = a.action
+    c = probe.configuration(getattr(a, "config", None))
+    if action in ("read", "fixture"):
+        if action == "read":
+            if "destination" not in c:
+                raise ValueError
+            result = probe.read_app(c)
+        else:
+            data = (
+                probe.SITE / a.revision.lower() / probe.MANIFEST["path"]
+            ).read_bytes()
+            result = probe.observe(data, a.revision)
+        result.update(
+            id=probe.MANIFEST["id"], path=probe.MANIFEST["path"], source=action
+        )
+        if action == "read" and a.receipt:
+            with a.receipt.open("x") as output:
+                json.dump(
+                    dict(
+                        result,
+                        schema=1,
+                        destination=c["destination"],
+                        expected=c["expected"],
+                        at=store.utc(now),
+                    ),
+                    output,
+                    sort_keys=True,
+                )
+                output.write("\n")
+        display(result, a.json)
+        return 0 if result["application"] == "ok" else 3
+    if action == "doctor":
+        history = []
+        if a.state:
+            with closing(store.database(a.state, action)) as db:
+                s = store.state(db)
+                if s["config"] != store.signature(c):
+                    raise ValueError
+                history = store.rows(db, 65)
+        row = probe.sample(c, a.network)
+        if a.state:
+            slot = (row["at"] - s["start"]) // store.STEP
+            history = [r for r in history if r["at"] < row["at"]]
+            # An extra read between scheduled scrapes can extend the last
+            # interval but cannot bridge a missing slot or add synthetic time.
+            if history and history[-1]["slot"] == slot:
+                slot += 1
+            row.update(run=s["run"], slot=slot)
+        result = probe.doctor(row, history)
+        result["at"] = store.utc(result["at"])
+        display(result, a.json)
+        return {"ok": 0, "failed": 3}.get(result["status"], 1)
+    if action == "start" and "metrics_port" not in c:
+        raise ValueError
+    with closing(store.database(a.state, action)) as db:
+        if action == "start":
+            store.collect(a.state, db, c, a.once)
+        elif action == "mark":
+            store.mark(db, a.event, now)
+        elif action == "stop":
+            with db:
+                db.execute("UPDATE pilot SET stop=1")
+        db.execute("BEGIN")
+        result = store.status(store.state(db), int(time.time()))
+        if action == "report":
+            rates = json.loads(a.rates.read_text()) if a.rates else {}
+            if not isinstance(rates, dict):
+                raise ValueError
+            marks = db.execute(
+                "SELECT at,event FROM marks ORDER BY at,rowid"
+            ).fetchall()
+            result = report(result, store.rows(db), marks, rates)
+        display(result, a.json)
+    return 0
+
+
+if __name__ == "__main__":
+    os.umask(0o077)
+    try:
+        sys.exit(run(cli()))
+    except KeyboardInterrupt:
+        sys.exit(130)
+    except (OSError, ValueError, OverflowError, KeyError, TypeError, sqlite3.Error):
+        print(
+            "pilot: check configuration, state permissions, clock and active collector",
+            file=sys.stderr,
+        )
+        sys.exit(2)

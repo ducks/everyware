@@ -92,8 +92,10 @@ esac""")
     def test_keyscan_banner_comments_still_require_one_matching_key(self):
         line = f"{HOST} ssh-ed25519 {KEY}"
         banner = f"# {HOST}:22 SSH-2.0-OpenSSH_9.6p1\n"
-        with patch.object(core.subprocess, "check_output", return_value=banner + line):
+        with patch.object(core.subprocess, "check_output", return_value=banner + "\n" + banner + line):
             self.assertEqual(core.fingerprint(HOST, PIN), KEY)
+            with self.assertRaisesRegex(SystemExit, "mismatch"):
+                core.fingerprint(HOST, "SHA256:" + "Z" * 43)
         for output in ("", line + "\n" + line, line.replace(HOST, "8.8.8.8"), line + " extra"):
             with self.subTest(output=output), patch.object(
                     core.subprocess, "check_output", return_value=banner + output):
@@ -118,12 +120,13 @@ case "$1" in
         else
             echo first
         fi ;;
-  is-active) [ "$failure" != inactive ] || [ "$(wc -l < delays)" -lt 4 ] ;;
+  is-active) if [ "$failure" = flap ]; then [ "$(wc -l < delays)" -ne 4 ]; else
+             [ "$failure" != inactive ] || [ "$(wc -l < delays)" -lt 4 ]; fi ;;
   *) exit 99 ;;
 esac""")
         self.stub("curl", '[ "$failure" != dashboard ] || [ "$(wc -l < delays)" -lt 4 ]')
         delays = self.home / "delays"
-        for failure in ("", "restart", "inactive", "dashboard"):
+        for failure in ("", "restart", "inactive", "dashboard", "flap"):
             with self.subTest(failure=failure):
                 delays.write_text("")
                 result = subprocess.run(["sh", "-c", systemd_peer.HEALTH], cwd=self.home,
